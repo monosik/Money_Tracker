@@ -1,45 +1,66 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApp } from '../ctx';
 import { addDays } from '../lib/dates';
 import { fmt, short } from '../lib/format';
-import { acctOf, catFg, catOf, type IncomeSource, type Txn, type TxnType } from '../lib/model';
-import { acctIcon, CatGlyph, catLabel, chip, chipStyle, roleColor, roleIcon, Seg } from '../components/ui';
-import { Icon } from '../components/Icon';
+import { acctOf, catBg, catFg, catOf, incomeCatOf, latestAcct, type Category, type Txn, type TxnType } from '../lib/model';
+import { AcctBadge, CatGlyph, catLabel, chip, roleColor, roleIcon, Seg } from '../components/ui';
+import { Icon, isIconName } from '../components/Icon';
 
-type Mode = Exclude<TxnType, 'adjust'>;
+type Mode = Exclude<TxnType, 'adjust' | 'revalue'>;
+export interface QaPreset {
+  mode: 'expense' | 'income';
+  cat?: string;
+  acct?: string;
+  date?: string;
+}
 
-export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: { mode: 'income'; source: IncomeSource; acct: string } }) {
+export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
   const app = useApp();
   const { data, d, today } = app;
+  const noteRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState(() => {
-    if (edit)
-      return { mode: edit.type as Mode, digits: String(edit.amount), cat: edit.cat || null, acct: edit.acct, to: edit.to || data.settings.defSav || '', source: (edit.source || 'Salary') as IncomeSource, date: edit.date, note: edit.note || '' };
-    const last = data.settings.lastAcct;
-    const def = (last && data.accounts.some((a) => a.id === last) ? last : (data.accounts.find((a) => a.role === 'Salary') || data.accounts[0])?.id) || '';
-    const to = (data.settings.defSav && data.settings.defSav !== def ? data.settings.defSav : data.accounts.find((a) => a.id !== def)?.id) || '';
-    if (preset) return { mode: preset.mode as Mode, digits: '', cat: null as string | null, acct: preset.acct, to, source: preset.source, date: today, note: '' };
-    return { mode: 'expense' as Mode, digits: '', cat: null as string | null, acct: def, to, source: 'Salary' as IncomeSource, date: today, note: '' };
+    if (edit) return { mode: edit.type as Mode, digits: String(edit.amount), cat: edit.cat || null, acct: edit.acct, to: edit.to || data.settings.defSav || '', date: edit.date, note: edit.note || '' };
+    // A new entry starts from the account of the most recent transaction.
+    const def = latestAcct(data) || (data.accounts.find((a) => a.role === 'Salary') || data.accounts[0])?.id || '';
+    const acct = preset?.acct || def;
+    const to = (data.settings.defSav && data.settings.defSav !== acct ? data.settings.defSav : data.accounts.find((a) => a.id !== acct)?.id) || '';
+    return { mode: (preset?.mode || 'expense') as Mode, digits: '', cat: preset?.cat || (null as string | null), acct, to, date: preset?.date || today, note: '' };
   });
   const set = (p: Partial<typeof q>) => setQ({ ...q, ...p });
+  const setMode = (m: Mode) => setQ({ ...q, mode: m, cat: m === q.mode ? q.cat : null });
 
   const amt = Number(q.digits) || 0;
   const a = acctOf(data, q.acct);
   const ab = d.bal(q.acct);
-  const valid = !!amt && (q.mode !== 'expense' || !!q.cat) && (q.mode !== 'transfer' || (!!q.to && q.to !== q.acct));
+  const valid = !!amt && (q.mode === 'transfer' ? !!q.to && q.to !== q.acct : !!q.cat);
 
+  // Most-used categories first.
   const usage: Record<string, number> = {};
   data.txns.forEach((t) => { if (t.cat) usage[t.cat] = (usage[t.cat] || 0) + 1; });
-  const cats = d.activeCats.slice().sort((x, y) => (usage[y.id] || 0) - (usage[x.id] || 0));
-  // Keep an archived category visible when editing a transaction that uses it.
-  if (q.cat && !cats.some((c) => c.id === q.cat)) cats.unshift(catOf(data, q.cat));
+  const byUse = (list: Category[]) => list.slice().sort((x, y) => (usage[y.id] || 0) - (usage[x.id] || 0));
+  const cats = q.mode === 'income' ? byUse(data.incomeCats) : byUse(d.activeCats);
 
+  // Note suggestions: past notes that match what's typed, most frequent first.
+  const typed = q.note.trim().toLowerCase();
+  const noteCount = new Map<string, number>();
+  for (const t of data.txns) {
+    if (t.type !== q.mode || !t.note) continue;
+    if (q.cat && t.cat !== q.cat) continue;
+    noteCount.set(t.note, (noteCount.get(t.note) || 0) + 1);
+  }
+  const suggestions = [...noteCount.entries()]
+    .filter(([n]) => n.toLowerCase() !== typed && (!typed || n.toLowerCase().includes(typed)))
+    .sort((x, y) => y[1] - x[1])
+    .slice(0, 4)
+    .map(([n]) => n);
+
+  const catName = (id: string) => (q.mode === 'income' ? incomeCatOf(data, id).name : catLabel(catOf(data, id).name));
   const save = () => {
     if (!valid) return;
-    const note = q.note.trim() || (q.mode === 'expense' ? catOf(data, q.cat!).name : q.mode === 'income' ? q.source : 'Transfer');
+    const note = q.note.trim() || (q.mode === 'transfer' ? 'Transfer' : catName(q.cat!));
     const t: Omit<Txn, 'id' | 'seq'> = { type: q.mode, amount: amt, acct: q.acct, date: q.date, note };
-    if (q.mode === 'expense') t.cat = q.cat!;
-    if (q.mode === 'income') t.source = q.source;
     if (q.mode === 'transfer') t.to = q.to;
+    else t.cat = q.cat!;
     const lastAcct = { lastAcct: q.acct };
     if (edit) {
       app.commit(
@@ -62,8 +83,8 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: { mode: 'incom
         const rc = roleColor(x.role);
         const dis = disabled === x.id;
         return (
-          <button key={x.id} aria-pressed={on} disabled={dis} onClick={() => pick(x.id)} style={{ flex: 'none', border: `1.5px solid ${on ? rc.c : 'var(--line)'}`, background: on ? rc.soft : 'var(--surface)', color: 'var(--ink)', borderRadius: 12, padding: '7px 12px', textAlign: 'left', cursor: dis ? 'default' : 'pointer', opacity: dis ? 0.35 : 1, display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Icon name={acctIcon(x)} size={22} style={{ color: rc.c }} />
+          <button key={x.id} aria-pressed={on} disabled={dis} onClick={() => pick(x.id)} style={{ flex: 'none', border: `1.5px solid ${on ? rc.c : 'var(--line)'}`, background: on ? rc.soft : 'var(--surface)', color: 'var(--ink)', borderRadius: 12, padding: '7px 12px 7px 8px', minHeight: 48, textAlign: 'left', cursor: dis ? 'default' : 'pointer', opacity: dis ? 0.35 : 1, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <AcctBadge a={x} size={30} radius={9} />
             <span>
               <div style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>{x.name}</div>
               <div style={{ fontSize: 12, color: rc.c, fontWeight: 600, whiteSpace: 'nowrap' }}>{x.role} · {short(Math.max(0, d.bal(x.id)))}</div>
@@ -88,28 +109,29 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: { mode: 'incom
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Seg font={14} value={q.mode} onChange={(m) => set({ mode: m })} opts={[{ label: 'Expense', value: 'expense', icon: 'spend' }, { label: 'Income', value: 'income', icon: 'income' }, { label: 'Transfer', value: 'transfer', icon: 'transfer' }]} />
-      <div aria-live="polite" style={{ textAlign: 'center', fontSize: 42, fontWeight: 700, letterSpacing: '-.03em', color: amt ? 'var(--ink)' : 'var(--ink3)', padding: '2px 0' }}>{fmt(amt)}</div>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-        {([['+10rb', 10000], ['+50rb', 50000], ['+100rb', 100000]] as const).map(([label, n]) => (
-          <button key={label} className="btn-soft" onClick={() => set({ digits: String(amt + n) })} style={{ borderRadius: 999, padding: '7px 14px', fontSize: 14 }}>{label}</button>
-        ))}
+      <Seg font={14} value={q.mode} onChange={setMode} opts={[{ label: 'Expense', value: 'expense', icon: 'spend' }, { label: 'Income', value: 'income', icon: 'income' }, { label: 'Transfer', value: 'transfer', icon: 'transfer' }]} />
+      <div style={{ position: 'relative' }}>
+        <div aria-live="polite" style={{ textAlign: 'center', fontSize: 42, fontWeight: 700, letterSpacing: '-.03em', color: amt ? 'var(--ink)' : 'var(--ink3)', padding: '2px 0' }}>{fmt(amt)}</div>
+        {!edit && (
+          <button className="btn-soft row-btn" onClick={() => app.openSheet({ kind: 'scan' })} aria-label="Scan a receipt" style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', width: 44, height: 44, borderRadius: 12 }}>
+            <Icon name="scan" />
+          </button>
+        )}
       </div>
-      {q.mode === 'expense' && (
-        <div className="hscroll" data-drag="1" style={{ gap: 6, margin: '0 -18px', padding: '0 18px' }}>
-          {cats.map((c) => (
-            <button key={c.id} aria-pressed={c.id === q.cat} onClick={() => set({ cat: c.id })} style={chipStyle(c.id === q.cat, { flex: 'none', borderRadius: 999, padding: '9px 14px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap' })}>
-              <span style={{ color: q.cat === c.id ? 'inherit' : catFg(c.id), display: 'flex' }}><CatGlyph cat={c} size={17} /></span>
-              {catLabel(c.name)}
-            </button>
-          ))}
-        </div>
-      )}
-      {q.mode === 'income' && (
-        <div style={{ display: 'flex', gap: 6 }}>
-          {(['Salary', 'Bonus', 'Interest', 'Other'] as const).map((s) => (
-            <button key={s} onClick={() => set({ source: s })} style={chipStyle(q.source === s, { flex: 1, borderRadius: 999, padding: '9px 0', fontSize: 14 })}>{s}</button>
-          ))}
+      {q.mode !== 'transfer' && (
+        <div role="radiogroup" aria-label="Category" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+          {cats.map((c) => {
+            const on = c.id === q.cat;
+            const inc = q.mode === 'income';
+            return (
+              <button key={c.id} role="radio" aria-checked={on} onClick={() => set({ cat: c.id })} style={{ minHeight: 64, border: `1.5px solid ${on ? 'var(--ink)' : 'var(--line)'}`, background: on ? 'var(--surface2)' : 'var(--surface)', borderRadius: 14, padding: '8px 4px', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+                <span className="tile" style={{ width: 30, height: 30, borderRadius: 10, background: inc ? 'var(--income-soft)' : catBg(c.id), color: inc ? 'var(--income)' : catFg(c.id) }}>
+                  {inc ? <Icon name={isIconName(c.icon) ? c.icon : 'income'} size={17} /> : <CatGlyph cat={c} size={17} />}
+                </span>
+                <span className="ellipsis" style={{ fontSize: 12, fontWeight: on ? 700 : 500, maxWidth: '100%' }}>{inc ? c.name : catLabel(c.name)}</span>
+              </button>
+            );
+          })}
         </div>
       )}
       <div>
@@ -137,21 +159,39 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: { mode: 'incom
       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
         {dates.map(([label, dt]) => {
           const c = chip(q.date === dt);
-          return <button key={dt} onClick={() => set({ date: dt })} style={{ flex: 'none', border: `1px solid ${c.border}`, background: c.bg, color: c.fg, borderRadius: 10, padding: '8px 10px', fontSize: 13, cursor: 'pointer' }}>{label}</button>;
+          return <button key={dt} onClick={() => set({ date: dt })} style={{ flex: 'none', minHeight: 40, border: `1px solid ${c.border}`, background: c.bg, color: c.fg, borderRadius: 10, padding: '8px 10px', fontSize: 13, cursor: 'pointer' }}>{label}</button>;
         })}
-        <label style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${oc.border}`, background: oc.bg, color: oc.fg, borderRadius: 10, padding: '0 10px', fontSize: 13, cursor: 'pointer' }}>
+        <label style={{ flex: 1, minWidth: 0, minHeight: 40, display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${oc.border}`, background: oc.bg, color: oc.fg, borderRadius: 10, padding: '0 10px', fontSize: 13, cursor: 'pointer' }}>
           <span style={{ whiteSpace: 'nowrap' }}>{otherDay ? 'Date' : 'Other day'}</span>
           <input type="date" value={q.date} max={today} aria-label="Pick a date" onChange={(e) => e.target.value && set({ date: e.target.value })} style={{ flex: 1, minWidth: 0, border: 0, background: 'none', color: 'inherit', padding: '7px 0', fontSize: 13, outline: 'none', colorScheme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' }} />
         </label>
       </div>
-      <input value={q.note} onChange={(e) => set({ note: e.target.value })} placeholder="Note (optional), e.g. lunch with team" aria-label="Note" style={{ border: '1px solid var(--line)', background: 'var(--bg)', borderRadius: 10, padding: '10px 12px', fontSize: 14, outline: 'none' }} />
+      <div>
+        <input
+          ref={noteRef}
+          value={q.note}
+          onChange={(e) => set({ note: e.target.value })}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); noteRef.current?.blur(); } }}
+          enterKeyHint="done"
+          placeholder="Note (optional), e.g. lunch with team"
+          aria-label="Note"
+          style={{ width: '100%', border: '1px solid var(--line)', background: 'var(--bg)', borderRadius: 10, padding: '10px 12px', fontSize: 14, outline: 'none' }}
+        />
+        {suggestions.length > 0 && (
+          <div className="hscroll" data-drag="1" aria-label="Note suggestions" style={{ gap: 6, marginTop: 6 }}>
+            {suggestions.map((n) => (
+              <button key={n} className="btn-soft" onClick={() => set({ note: n })} style={{ flex: 'none', minHeight: 34, borderRadius: 999, padding: '0 12px', fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap' }}>{n}</button>
+            ))}
+          </div>
+        )}
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6 }}>
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', '⌫'].map((k) => (
           <button key={k} aria-label={k === '⌫' ? 'Delete last digit' : k} onClick={() => pressKey(k)} style={{ height: 50, border: 0, borderRadius: 14, background: 'var(--surface2)', fontSize: 22, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{k === '⌫' ? <Icon name="backspace" size={26} /> : k}</button>
         ))}
       </div>
       <button className="btn-ink" onClick={save} aria-disabled={!valid} style={{ height: 56, borderRadius: 18, fontWeight: 700, fontSize: 17, opacity: valid ? 1 : 0.4 }}>
-        {edit ? 'Save changes' : q.mode === 'expense' ? (q.cat ? 'Save expense' : 'Pick a category') : q.mode === 'income' ? 'Save income' : 'Save transfer'}
+        {edit ? 'Save changes' : q.mode === 'transfer' ? 'Save transfer' : !q.cat ? 'Pick a category' : q.mode === 'income' ? 'Save income' : 'Save expense'}
       </button>
     </div>
   );

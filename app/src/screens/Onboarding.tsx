@@ -4,7 +4,7 @@ import { cycleFor, firstDueAfter } from '../lib/dates';
 import { dig, fmt, onlyDigits, uid } from '../lib/format';
 import { emptyData, type AcctType, type Data, type Role } from '../lib/model';
 import { requestNotif } from '../lib/notify';
-import { acctIcon, chipStyle, roleColor, roleIcon, roleStyle, typeIcon } from '../components/ui';
+import { AcctBadge, chipStyle, roleIcon, roleStyle, typeIcon } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { REMINDER_TIMES } from './Settings';
 
@@ -132,10 +132,9 @@ export function Onboarding() {
           <h1 style={h1}>Add your accounts</h1>
           <p style={lead}>Banks, e-wallets, cash or investment apps. Mark one as Salary — that's where your pay lands.</p>
           {accounts.map((a) => {
-            const rc = roleColor(a.role);
             return (
               <div key={a.id} className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, borderRadius: 14, padding: '12px 14px' }}>
-                <span className="tile" style={{ width: 36, height: 36, borderRadius: 11, background: rc.soft, color: rc.c }}><Icon name={acctIcon(a)} /></span>
+                <AcctBadge a={a} size={36} radius={11} />
                 <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600 }}>{a.name}</div><div style={{ fontSize: 13, color: 'var(--ink3)' }}>{a.type} · {a.role}</div></div>
                 <div style={{ fontWeight: 600 }}>{fmt(a.bal)}</div>
                 <button aria-label={'Remove ' + a.name} onClick={() => setAccounts(accounts.filter((x) => x.id !== a.id))} style={{ border: 0, background: 'none', color: 'var(--ink3)', cursor: 'pointer', padding: 6, display: 'flex' }}><Icon name="x" size={18} /></button>

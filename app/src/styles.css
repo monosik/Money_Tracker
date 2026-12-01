@@ -86,7 +86,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, [role='button']
 .btn-ink { border: 0; background: var(--ink); color: var(--bg); font-weight: 600; cursor: pointer; }
 .btn-line { border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer; }
 .btn-soft { border: 1px solid var(--line); background: var(--surface2); font-weight: 600; cursor: pointer; }
-.link { border: 0; background: none; color: var(--ink2); font-size: 14px; cursor: pointer; padding: 0; }
+.link { border: 0; background: none; color: var(--ink2); font-size: 14px; cursor: pointer; padding: 0; min-height: 44px; }
 .track { background: var(--surface2); overflow: hidden; }
 .track > div { height: 100%; }
 .dot { display: block; flex: none; border-radius: 50%; }
@@ -97,7 +97,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, [role='button']
 .select { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 7px 10px; }
 .screen { padding: 8px 18px 0; display: flex; flex-direction: column; gap: 14px; }
 .seg { display: flex; gap: 2px; background: var(--surface2); border-radius: 12px; padding: 3px; }
-.seg > button { flex: 1; border: 0; border-radius: 9px; padding: 8px 0; font-weight: 600; cursor: pointer; }
+.seg > button { flex: 1; min-height: 40px; border: 0; border-radius: 9px; padding: 8px 0; font-weight: 600; cursor: pointer; }
 
 /* transaction icon */
 .ticon {
@@ -151,7 +151,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, [role='button']
   padding: 10px 18px calc(26px + env(safe-area-inset-bottom)); scrollbar-width: none;
 }
 .sheet::-webkit-scrollbar { display: none; }
-.sheet .grabber { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 12px; }
+.sheet .grabber { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto; }
+.sheet-top { position: relative; height: 34px; margin-bottom: 4px; display: flex; align-items: center; }
+.sheet-x {
+  position: absolute; right: -6px; top: 0; width: 44px; height: 44px; border: 0; background: none; color: var(--ink2);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 12px;
+}
 
 /* ---------- desktop ---------- */
 .desk { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; background: var(--bg); }
@@ -172,7 +177,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, [role='button']
     width: 440px; max-width: calc(100vw - 32px); border-radius: 28px; max-height: 90vh; padding-bottom: 26px;
   }
   .sheet .grabber { display: none; }
-  .sheet > :nth-child(2) { margin-top: 8px; }
   .toast-wrap { max-width: 440px; left: 220px; }
   .toast { bottom: 32px; }
 }

@@ -1,6 +1,6 @@
 import { useApp } from '../ctx';
 import { fmt } from '../lib/format';
-import { Bar, CatGlyph, catLabel, Label } from '../components/ui';
+import { AcctBadge, Bar, CatGlyph, catLabel, Label } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { catBg, catFg } from '../lib/model';
 import { TxnIcon } from '../components/txn';
@@ -74,7 +74,7 @@ export function DesktopHome() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {h.savingsCards.map((s) => (
                 <div key={s.id} role="button" tabIndex={0} onClick={s.open} onKeyDown={(e) => e.key === 'Enter' && s.open()} style={{ border: '1px solid var(--line)', background: 'var(--bg)', borderRadius: 14, padding: '12px 14px', cursor: 'pointer' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 14 }}><span style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--ink2)', minWidth: 0 }}><span className="tile" style={{ width: 28, height: 28, borderRadius: 9, background: 'var(--savings-soft)', color: 'var(--savings)' }}><Icon name={s.icon} size={16} /></span>{s.name}</span><span style={{ fontWeight: 700 }}>{s.balStr}</span></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 14 }}><span style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--ink2)', minWidth: 0 }}><AcctBadge a={s.acct} size={28} radius={9} />{s.name}</span><span style={{ fontWeight: 700 }}>{s.balStr}</span></div>
                   {s.target ? (
                     <>
                       <Bar pct={s.pct} color="var(--savings)" h={6} style={{ marginTop: 10 }} />
@@ -95,7 +95,7 @@ export function DesktopHome() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {h.investCards.map((s) => (
                   <div key={s.id} role="button" tabIndex={0} onClick={s.open} onKeyDown={(e) => e.key === 'Enter' && s.open()} style={{ border: '1px solid var(--line)', background: 'var(--bg)', borderRadius: 14, padding: '12px 14px', cursor: 'pointer' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 14 }}><span style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--ink2)', minWidth: 0 }}><span className="tile" style={{ width: 28, height: 28, borderRadius: 9, background: 'var(--invest-soft)', color: 'var(--invest)' }}><Icon name={s.icon} size={16} /></span>{s.name}</span><span style={{ fontWeight: 700 }}>{s.balStr}</span></div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 14 }}><span style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--ink2)', minWidth: 0 }}><AcctBadge a={s.acct} size={28} radius={9} />{s.name}</span><span style={{ fontWeight: 700 }}>{s.balStr}</span></div>
                     <div style={{ fontSize: 12, color: s.changeColor, marginTop: 4 }}>{s.gain ? s.changeStr + ' this cycle' : 'No change this cycle'}</div>
                   </div>
                 ))}

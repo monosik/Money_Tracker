@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { useApp, type Screen } from '../ctx';
 import { firstDueAfter } from '../lib/dates';
 import { dig, fmt, onlyDigits, ordinal, uid } from '../lib/format';
-import { acctOf, emptyData, type Rule } from '../lib/model';
+import { acctOf, emptyData, INTEREST, type Rule } from '../lib/model';
 import { Seg } from '../components/ui';
 import { Icon, type IconName } from '../components/Icon';
 import { AccountForm } from '../screens/Onboarding';
 import { QuickAdd } from './QuickAdd';
+import { AcctEditSheet, CatDeleteSheet, DetailsSheet, IconPickSheet, ScanSheet } from './Extra';
 
 export function SheetHost() {
   const app = useApp();
@@ -22,8 +23,18 @@ export function SheetHost() {
     <>
       <div className="scrim" onClick={app.closeSheet} />
       <div className="sheet" role="dialog" aria-modal="true">
-        <div className="grabber" />
+        <div className="sheet-top">
+          <div className="grabber" />
+          <button className="sheet-x" onClick={app.closeSheet} aria-label="Close">
+            <Icon name="x" />
+          </button>
+        </div>
         {s.kind === 'qa' && <QuickAdd edit={s.edit} preset={s.preset} />}
+        {s.kind === 'scan' && <ScanSheet />}
+        {s.kind === 'details' && <DetailsSheet txn={s.txn} />}
+        {s.kind === 'acctEdit' && <AcctEditSheet acct={s.acct} />}
+        {s.kind === 'catDelete' && <CatDeleteSheet cat={s.cat} id={s.id} />}
+        {s.kind === 'iconPick' && <IconPickSheet id={s.id} />}
         {s.kind === 'more' && <More />}
         {s.kind === 'recon' && <Reconcile acct={s.acct} />}
         {s.kind === 'rule' && <RuleSheet rule={s.rule} />}
@@ -64,15 +75,15 @@ function Reconcile({ acct }: { acct: string }) {
   const real = Number(digits) || 0;
   const diff = real - app_;
   const markChecked = (x: typeof data) => x.accounts.map((y) => (y.id === acct ? { ...y, lastRec: today } : y));
-  const addTxn = (t: { type: 'adjust' | 'revalue' | 'income'; note: string; source?: 'Interest' }, msg: string) => {
+  const addTxn = (t: { type: 'adjust' | 'revalue' | 'income'; note: string; cat?: string }, msg: string) => {
     app.commit((x) => ({ ...x, txns: x.txns.concat([{ id: 'n' + x.seq, seq: x.seq, amount: diff, acct, date: today, ...t }]), seq: x.seq + 1, accounts: markChecked(x) }), msg);
     app.closeSheet();
   };
 
   const record = () => addTxn({ type: 'adjust', note: 'Untracked' }, `Recorded ${fmt(Math.abs(diff))} as Untracked`);
-  const recordInterest = () => addTxn({ type: 'income', source: 'Interest', note: 'Interest' }, `Recorded ${fmt(diff)} interest`);
+  const recordInterest = () => addTxn({ type: 'income', cat: INTEREST, note: 'Interest' }, `Recorded ${fmt(diff)} interest`);
   const recordValue = () => addTxn({ type: 'revalue', note: 'Value update' }, `${a.name} ${diff > 0 ? 'grew' : 'fell'} ${fmt(Math.abs(diff))}`);
-  const find = () => app.go('txns', { filters: { type: 'all', acct, cat: 'all', range: '7' } });
+  const find = () => app.go('txns', { filters: { type: 'all', acct, cat: 'all', off: 0, q: '' } });
   const markOk = () => {
     app.commit((x) => ({ ...x, accounts: markChecked(x) }));
     app.closeSheet();
@@ -118,7 +129,7 @@ function Reconcile({ acct }: { acct: string }) {
       )}
       {has && diff !== 0 && !inv && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button className="btn-line" onClick={find} style={{ height: 50, borderRadius: 14 }}>I'll find it</button>
+          <button className="btn-line" onClick={find} style={{ height: 50, borderRadius: 14 }}>Skip, I'll find it</button>
           <button className={sav && diff > 0 ? 'btn-line' : 'btn-ink'} onClick={record} style={{ height: 50, borderRadius: 14 }}>Record as Untracked</button>
         </div>
       )}
@@ -137,7 +148,7 @@ function RuleSheet({ rule }: { rule: Rule | null }) {
     type: rule?.type || ('expense' as Rule['type']),
     digits: rule ? String(rule.amount) : '',
     acct: rule?.acct || (d.salA[0] || data.accounts[0])?.id || '',
-    cat: rule?.cat || 'bills',
+    cat: rule?.cat || (rule?.type === 'income' ? 'in_salary' : 'bills'),
     day: rule?.day || 1,
   }));
   const set = (p: Partial<typeof r>) => setR({ ...r, ...p });
@@ -146,7 +157,7 @@ function RuleSheet({ rule }: { rule: Rule | null }) {
 
   const save = () => {
     if (!ok) return;
-    const base = { name: r.name.trim(), type: r.type, amount: Number(r.digits), acct: r.acct, cat: r.type === 'expense' ? r.cat : null, day: r.day };
+    const base = { name: r.name.trim(), type: r.type, amount: Number(r.digits), acct: r.acct, cat: r.cat, day: r.day };
     app.commit((x) => ({
       ...x,
       recurring: rule
@@ -163,7 +174,7 @@ function RuleSheet({ rule }: { rule: Rule | null }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ fontSize: 20, fontWeight: 700 }}>{rule ? 'Edit rule' : 'New recurring rule'}</div>
-      <Seg value={r.type} onChange={(t) => set({ type: t })} opts={[{ label: 'Expense', value: 'expense' }, { label: 'Income', value: 'income' }]} />
+      <Seg value={r.type} onChange={(t) => set({ type: t, cat: t === 'income' ? 'in_salary' : 'bills' })} opts={[{ label: 'Expense', value: 'expense' }, { label: 'Income', value: 'income' }]} />
       <input className="text-field" value={r.name} onChange={(e) => set({ name: e.target.value })} placeholder="Name, e.g. Internet bill" aria-label="Rule name" />
       <div className="money-field" style={{ background: 'var(--bg)' }}>
         <span>Rp</span>
@@ -177,11 +188,9 @@ function RuleSheet({ rule }: { rule: Rule | null }) {
           {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>Every {ordinal(i + 1)}</option>)}
         </select>
       </div>
-      {r.type === 'expense' && (
-        <select aria-label="Category" value={r.cat} onChange={(e) => set({ cat: e.target.value })} style={sel}>
-          {d.activeCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      )}
+      <select aria-label="Category" value={r.cat} onChange={(e) => set({ cat: e.target.value })} style={sel}>
+        {(r.type === 'income' ? data.incomeCats : d.activeCats).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
       <div style={{ fontSize: 13, color: 'var(--ink3)' }}>Logged automatically on the due date and shown in Auto-logged for review.</div>
       <div style={{ display: 'flex', gap: 8 }}>
         {rule && <button onClick={del} style={{ height: 52, padding: '0 18px', borderRadius: 14, border: '1px solid var(--line)', background: 'none', color: 'var(--expense)', fontWeight: 600, cursor: 'pointer' }}>Delete</button>}

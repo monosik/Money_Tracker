@@ -1,12 +1,24 @@
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_CATS, defaultSettings, emptyData, type Data } from './model';
+import { DEFAULT_CATS, DEFAULT_INCOME_CATS, defaultSettings, emptyData, incomeCatFor, INTEREST, OTHER_INCOME, type Data } from './model';
 
 const KEY = 'money-tracker:v1';
 
-/** Fills in fields missing from older or imported data. */
+const SOURCE_CAT: Record<string, string> = { Salary: 'in_salary', Bonus: 'in_bonus', Interest: INTEREST, Other: OTHER_INCOME };
+
+/** Fills in fields missing from older or imported data, and upgrades older shapes. */
 export function normalize(raw: Partial<Data>): Data {
   const base = emptyData();
-  const txns = Array.isArray(raw.txns) ? raw.txns : [];
+  const incomeCats = Array.isArray(raw.incomeCats) && raw.incomeCats.length ? raw.incomeCats : DEFAULT_INCOME_CATS.map((c) => ({ ...c }));
+  const inIds = new Set(incomeCats.map((c) => c.id));
+  // Income used to carry a `source` (Salary/Bonus/Interest/Other); it now has an income category.
+  const txns = (Array.isArray(raw.txns) ? raw.txns : []).map((t) =>
+    t.type === 'income' && !(t.cat && inIds.has(t.cat)) ? { ...t, cat: (t.source && SOURCE_CAT[t.source]) || OTHER_INCOME } : t,
+  );
+  const recurring = (Array.isArray(raw.recurring) ? raw.recurring : []).map((r) =>
+    r.type === 'income' && !(r.cat && inIds.has(r.cat)) ? { ...r, cat: incomeCatFor(r.name) } : r,
+  );
+  // Archiving was replaced by deleting; archived categories come back as normal ones.
+  const cats = (Array.isArray(raw.cats) && raw.cats.length ? raw.cats : DEFAULT_CATS.map((c) => ({ ...c }))).map(({ archived: _a, ...c }) => c);
   const maxSeq = txns.reduce((m, t) => Math.max(m, Number(t.seq) || 0), 0);
   return {
     ...base,
@@ -14,9 +26,10 @@ export function normalize(raw: Partial<Data>): Data {
     version: 1,
     onboarded: raw.onboarded ?? (Array.isArray(raw.accounts) && raw.accounts.length > 0),
     accounts: Array.isArray(raw.accounts) ? raw.accounts : [],
-    cats: Array.isArray(raw.cats) && raw.cats.length ? raw.cats : DEFAULT_CATS.map((c) => ({ ...c })),
+    cats,
+    incomeCats,
     txns,
-    recurring: Array.isArray(raw.recurring) ? raw.recurring : [],
+    recurring,
     pending: raw.pending || null,
     sweeps: Array.isArray(raw.sweeps) ? raw.sweeps : [],
     settings: { ...defaultSettings(), ...(raw.settings || {}) },
@@ -45,6 +58,13 @@ function save() {
   } catch {
     saveError = true;
   }
+}
+
+// Write data upgraded from an older shape straight back, so storage matches what the app uses.
+try {
+  if (data.onboarded && localStorage.getItem(KEY) !== JSON.stringify(data)) save();
+} catch {
+  // No storage access: nothing to upgrade.
 }
 
 export const getData = () => data;

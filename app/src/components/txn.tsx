@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
 import { nice } from '../lib/dates';
 import { fmt } from '../lib/format';
-import { acctOf, catBg, catFg, catOf, type Category, type Data, type Txn } from '../lib/model';
-import { Icon, type IconName } from './Icon';
+import { acctOf, catBg, catFg, catOf, incomeCatOf, type Category, type Data, type Txn } from '../lib/model';
+import { Icon, isIconName, type IconName } from './Icon';
 import { CatGlyph, catLabel, roleColor } from './ui';
 
 export interface TxnView {
@@ -30,12 +30,12 @@ export function deco(d: Data, t: Txn, viewAcct?: string): TxnView {
     const c = catOf(d, t.cat);
     return { ...r, icon: c, iconBg: catBg(c.id), iconFg: catFg(c.id), title: t.note || catLabel(c.name), sub: catLabel(c.name) + ' · ' + a.name, amtStr: '−' + fmt(t.amount), amtColor: 'var(--expense)', tag: a.role === 'Salary' ? null : { label: a.role, ...roleColor(a.role) } };
   }
-  if (t.type === 'income' && t.source === 'Interest')
-    return { ...r, icon: 'percent', iconBg: 'var(--income-soft)', iconFg: 'var(--income)', title: t.note || 'Interest', sub: 'Interest · ' + a.name, amtStr: '+' + fmt(t.amount), amtColor: 'var(--income)' };
   if (t.type === 'revalue')
     return { ...r, icon: t.amount < 0 ? 'trend-down' : 'trend-up', iconBg: 'var(--invest-soft)', iconFg: 'var(--invest)', title: t.note || 'Value update', sub: 'Market change · ' + a.name, amtStr: (t.amount < 0 ? '' : '+') + fmt(t.amount), amtColor: t.amount < 0 ? 'var(--expense)' : 'var(--income)' };
-  if (t.type === 'income')
-    return { ...r, icon: 'income', iconBg: 'var(--income-soft)', iconFg: 'var(--income)', title: t.note || t.source || 'Income', sub: (t.source || 'Income') + ' · ' + a.name, amtStr: '+' + fmt(t.amount), amtColor: 'var(--income)' };
+  if (t.type === 'income') {
+    const c = incomeCatOf(d, t.cat);
+    return { ...r, icon: isIconName(c.icon) ? c.icon : 'income', iconBg: 'var(--income-soft)', iconFg: 'var(--income)', title: t.note || c.name, sub: c.name + ' · ' + a.name, amtStr: '+' + fmt(t.amount), amtColor: 'var(--income)' };
+  }
   if (t.type === 'transfer') {
     const incoming = viewAcct != null && t.to === viewAcct;
     return { ...r, icon: 'transfer', iconBg: 'var(--surface2)', iconFg: 'var(--ink2)', title: t.note || 'Transfer', sub: a.name + ' → ' + acctOf(d, t.to).name, amtStr: (incoming ? '+' : '') + fmt(t.amount), amtColor: incoming ? 'var(--income)' : 'var(--ink2)' };

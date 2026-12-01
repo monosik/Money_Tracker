@@ -32,7 +32,7 @@ export function Budgets() {
     <div className="screen">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
         <div className="title">Budgets</div>
-        <button className="btn-line" onClick={toggle} style={{ borderRadius: 10, height: 36, padding: '0 14px' }}>{editing ? 'Cancel' : 'Edit'}</button>
+        <button className="btn-line" onClick={toggle} style={{ borderRadius: 10, height: 44, padding: '0 14px' }}>{editing ? 'Cancel' : 'Edit'}</button>
       </div>
       <div style={{ fontSize: 13, color: 'var(--ink3)', padding: '0 4px' }}>
         {d.cyc.label} · {totB ? `${fmt(totS)} of ${fmt(totB)} budgeted` : 'No budgets set — tap Edit to add limits'}

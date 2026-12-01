@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
-import type { AcctType, Category, Role } from '../lib/model';
+import type { Account, AcctType, Category, Role } from '../lib/model';
+import { initials } from '../lib/format';
 import { Icon, type IconName } from './Icon';
 
 export const SEL = { bg: 'var(--ink)', fg: 'var(--surface)', border: 'var(--ink)' };
@@ -41,6 +42,21 @@ export function CatGlyph({ cat, size = 20 }: { cat: Pick<Category, 'id' | 'name'
 }
 /** Display name without a leading emoji, for places that already show the emoji. */
 export const catLabel = (name: string) => splitEmoji(name).rest || name;
+
+/** An account's badge: the user's own logo if they added one, otherwise its initials in the role color. */
+export function AcctBadge({ a, size = 40, radius }: { a: Pick<Account, 'name' | 'role' | 'logo'>; size?: number; radius?: number }) {
+  const r = radius ?? Math.round(size * 0.3);
+  const rc = roleColor(a.role);
+  if (a.logo) return <img src={a.logo} alt="" style={{ width: size, height: size, borderRadius: r, objectFit: 'cover', flex: 'none', display: 'block', background: 'var(--surface2)' }} />;
+  return (
+    <span className="tile" aria-hidden="true" style={{ width: size, height: size, borderRadius: r, background: rc.soft, color: rc.c, fontSize: Math.round(size * 0.34), fontWeight: 700 }}>
+      {initials(a.name)}
+    </span>
+  );
+}
+
+/** Shortens account names in dropdowns: 6 characters, then "...". */
+export const shortName = (n: string) => (n.length > 7 ? n.slice(0, 6) + '...' : n);
 
 /** Section heading: icon + semibold text. */
 export function Label({ icon, color, size = 14, children }: { icon: IconName; color?: string; size?: number; children: ReactNode }) {

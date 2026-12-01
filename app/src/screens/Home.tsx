@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
 import { dig, fmt, onlyDigits } from '../lib/format';
-import { Bar, CatGlyph, catLabel, Label } from '../components/ui';
-import { catBg, catFg } from '../lib/model';
-import { Icon, type IconName } from '../components/Icon';
+import { AcctBadge, Bar, CatGlyph, catLabel, Label } from '../components/ui';
+import { catBg, catFg, type Account } from '../lib/model';
+import { Icon } from '../components/Icon';
 import { TxnBody } from '../components/txn';
 import { homeData } from './homeData';
 
@@ -19,12 +19,10 @@ export function Home() {
       <Icon name="chev-r" size={16} />
     </button>
   );
-  const accountCard = (s: { id: string; name: string; icon: IconName; balStr: string; open: () => void }, color: string, soft: string, children: React.ReactNode) => (
+  const accountCard = (s: { id: string; name: string; acct: Account; balStr: string; open: () => void }, children: React.ReactNode) => (
     <div key={s.id} role="button" tabIndex={0} onClick={s.open} onKeyDown={(e) => e.key === 'Enter' && s.open()} style={{ flex: 'none', width: 200, border: '1px solid var(--line)', background: 'var(--bg)', borderRadius: 16, padding: 14, cursor: 'pointer' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-        <span className="tile" style={{ width: 28, height: 28, borderRadius: 9, background: soft, color }}>
-          <Icon name={s.icon} size={16} />
-        </span>
+        <AcctBadge a={s.acct} size={28} radius={9} />
         <span className="ellipsis" style={{ fontSize: 13, color: 'var(--ink2)', minWidth: 0 }}>{s.name}</span>
       </div>
       <div style={{ fontSize: 19, fontWeight: 700, margin: '10px 0' }}>{s.balStr}</div>
@@ -120,7 +118,7 @@ export function Home() {
         {h.savInterestLine && <div style={{ padding: '0 18px', marginTop: 2, fontSize: 14, color: 'var(--income)' }}>{h.savInterestLine}</div>}
         {h.savingsCards.length > 0 ? (
           <div className="hscroll" data-drag="1" style={{ gap: 10, padding: '14px 18px 2px' }}>
-            {h.savingsCards.map((s) => accountCard(s, 'var(--savings)', 'var(--savings-soft)', <>
+            {h.savingsCards.map((s) => accountCard(s, <>
                 {s.target ? (
                   <>
                     <Bar pct={s.pct} color="var(--savings)" h={6} />
@@ -149,7 +147,7 @@ export function Home() {
           </div>
           <div style={{ padding: '0 18px', marginTop: 4, fontSize: 14, color: h.invLine.color }}>{h.invLine.text}</div>
           <div className="hscroll" data-drag="1" style={{ gap: 10, padding: '14px 18px 2px' }}>
-            {h.investCards.map((s) => accountCard(s, 'var(--invest)', 'var(--invest-soft)',
+            {h.investCards.map((s) => accountCard(s,
               <div style={{ fontSize: 12, color: s.changeColor }}>{s.gain ? s.changeStr + ' this cycle' : 'No change this cycle'}</div>,
             ))}
           </div>

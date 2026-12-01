@@ -1,12 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../ctx';
-import { backupJson, download, parseBackup, transactionsCsv } from '../lib/backup';
+import { backupXlsx, download, restoreFile, RestoreError, transactionsCsv } from '../lib/backup';
 import { cycleFor, dayDiff } from '../lib/dates';
 import { fmt, uid } from '../lib/format';
-import { catBg, catFg, type Settings as S, type ThemePref } from '../lib/model';
+import { catBg, catFg, OTHER_EXPENSE, OTHER_INCOME, type Category, type Settings as S, type ThemePref } from '../lib/model';
 import { notifState, requestNotif, type NotifState } from '../lib/notify';
-import { CatGlyph, divider, SectionLabel } from '../components/ui';
-import { Icon, type IconName } from '../components/Icon';
+import { CatGlyph, divider, SectionLabel, shortName } from '../components/ui';
+import { Icon, isIconName, type IconName } from '../components/Icon';
 
 export const REMINDER_TIMES = ['19:00', '20:00', '21:00', '21:30', '22:00', '23:00'];
 
@@ -36,49 +36,48 @@ export function Settings() {
   const { data, d, today } = app;
   const st = data.settings;
   const [notif, setNotif] = useState<NotifState>(notifState());
-  const [newCat, setNewCat] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const setS = (p: Partial<S>) => app.commit((x) => ({ ...x, settings: { ...x.settings, ...p } }));
   const lb = lastBackupInfo(st.lastBackup, today, data.txns.length > 0);
 
-  const exportJSON = () => {
-    download('money-tracker-backup-' + today + '.json', backupJson(data, today), 'application/json');
-    setS({ lastBackup: today });
-    app.toast('Backup exported');
+  const exportXlsx = async () => {
+    setBusy(true);
+    try {
+      download('money-tracker-' + today + '.xlsx', await backupXlsx(data, today), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      setS({ lastBackup: today });
+      app.toast('Excel backup exported');
+    } catch {
+      app.toast("The Excel file couldn't be created. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
   const exportCSV = () => {
     download('money-tracker-' + today + '.csv', transactionsCsv(data), 'text/csv');
     app.toast('CSV exported');
   };
-  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => {
-      try {
-        const next = parseBackup(String(rd.result));
-        setImportError(null);
-        app.commit(() => next, 'Backup imported · ' + next.txns.length + ' transactions');
-      } catch {
-        setImportError(`"${f.name}" isn't a valid Money Tracker backup file.`);
-      }
-    };
-    rd.onerror = () => setImportError('The file could not be read.');
-    rd.readAsText(f);
+    setBusy(true);
+    try {
+      const next = await restoreFile(f);
+      setImportError(null);
+      app.commit(() => next, 'Backup restored · ' + next.txns.length + ' transactions');
+    } catch (err) {
+      setImportError(err instanceof RestoreError ? err.message : `"${f.name}" couldn't be read.`);
+    } finally {
+      setBusy(false);
+    }
   };
   const askNotif = async () => {
     const s = await requestNotif();
     setNotif(s);
     if (s === 'granted') app.toast('Notifications allowed');
-  };
-  const addCat = () => {
-    const n = newCat.trim();
-    if (!n) return;
-    app.commit((x) => ({ ...x, cats: x.cats.concat([{ id: uid('c'), name: n, budget: null, archived: false }]) }));
-    setNewCat('');
   };
 
   return (
@@ -98,9 +97,9 @@ export function Settings() {
             {Array.from({ length: 28 }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}
           </select>
         </Row>
-        <Row label="Sweep leftover to" icon="piggy">
+        <Row label="Leftover to" icon="piggy">
           <select className="select" value={st.defSav || ''} onChange={(e) => setS({ defSav: e.target.value || null })} style={{ maxWidth: 170 }}>
-            {d.savA.length ? d.savA.map((a) => <option key={a.id} value={a.id}>{a.name}</option>) : <option value="">No savings account</option>}
+            {d.savA.length ? d.savA.map((a) => <option key={a.id} value={a.id}>{shortName(a.name)}</option>) : <option value="">No savings account</option>}
           </select>
         </Row>
         <Row label="Daily reminder" icon="bell">
@@ -144,37 +143,24 @@ export function Settings() {
         </Row>
       </div>
 
-      <SectionLabel icon="tag">Categories</SectionLabel>
-      <div className="card" style={{ borderRadius: 18, overflow: 'hidden' }}>
-        {data.cats.map((c, i) => (
-          <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px 6px 16px', borderTop: divider(i), opacity: c.archived ? 0.5 : 1 }}>
-            <span className="tile" style={{ width: 30, height: 30, borderRadius: 10, background: catBg(c.id), color: catFg(c.id) }}>
-              <CatGlyph cat={c} size={17} />
-            </span>
-            <input value={c.name} aria-label="Category name" onChange={(e) => { const name = e.target.value; app.commit((x) => ({ ...x, cats: x.cats.map((y) => (y.id === c.id ? { ...y, name } : y)) })); }} style={{ flex: 1, minWidth: 0, border: 0, background: 'none', padding: '8px 0', outline: 'none' }} />
-            <button className="link" onClick={() => app.commit((x) => ({ ...x, cats: x.cats.map((y) => (y.id === c.id ? { ...y, archived: !y.archived } : y)) }))} style={{ fontSize: 13, padding: 8 }}>
-              {c.archived ? 'Restore' : 'Archive'}
-            </button>
-          </div>
-        ))}
-        <div style={{ display: 'flex', gap: 8, padding: '10px 10px 10px 16px', borderTop: '1px solid var(--line)' }}>
-          <input value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCat()} placeholder="New category" aria-label="New category" style={{ flex: 1, minWidth: 0, border: 0, background: 'none', outline: 'none' }} />
-          <button className="btn-soft" onClick={addCat} style={{ borderRadius: 10, height: 34, padding: '0 12px' }}>Add</button>
-        </div>
-      </div>
+      <SectionLabel icon="tag">Expense categories</SectionLabel>
+      <CategoryList kind="expense" list={data.cats} />
+      <SectionLabel icon="income">Income categories</SectionLabel>
+      <CategoryList kind="income" list={data.incomeCats} />
 
       <SectionLabel icon="lock">Data stored on this device</SectionLabel>
       <div className="card" style={{ borderRadius: 18, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 14, color: 'var(--ink2)' }}>Last backup: <b style={{ color: lb.color }}>{lb.text}</b></div>
-        <button className="btn-ink row-btn" onClick={exportJSON} style={{ height: 48, borderRadius: 14, gap: 8 }}><Icon name="save" size={18} />Export backup (JSON)</button>
+        <button className="btn-ink row-btn" onClick={exportXlsx} aria-disabled={busy} style={{ height: 48, borderRadius: 14, gap: 8, opacity: busy ? 0.6 : 1 }}><Icon name="download" size={18} />Export Excel backup</button>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button className="btn-line" onClick={exportCSV} style={{ height: 46, borderRadius: 14 }}>Export CSV</button>
-          <button className="btn-line" onClick={() => { setImportError(null); fileRef.current?.click(); }} style={{ height: 46, borderRadius: 14 }}>Import backup</button>
+          <button className="btn-line row-btn" onClick={exportCSV} style={{ height: 46, borderRadius: 14 }}><Icon name="download" size={16} />Export CSV</button>
+          <button className="btn-line row-btn" onClick={() => { setImportError(null); fileRef.current?.click(); }} aria-disabled={busy} style={{ height: 46, borderRadius: 14 }}><Icon name="upload" size={16} />Restore</button>
         </div>
-        <input type="file" accept=".json,application/json" ref={fileRef} onChange={onFile} style={{ display: 'none' }} />
+        <div style={{ fontSize: 12, color: 'var(--ink3)', lineHeight: 1.45 }}>Restore uses the Excel backup and replaces everything on this device. A CSV is for reading in a spreadsheet only.</div>
+        <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" ref={fileRef} onChange={onFile} style={{ display: 'none' }} />
         {importError && (
           <div role="alert" style={{ background: 'var(--expense-soft)', borderRadius: 12, padding: '12px 14px', fontSize: 13, lineHeight: 1.45 }}>
-            <b>Import failed.</b> {importError} Nothing was changed.
+            <b>Restore failed.</b> {importError} Nothing was changed.
           </div>
         )}
         <button onClick={() => app.openSheet({ kind: 'reset' })} style={{ height: 46, borderRadius: 14, border: '1px solid var(--line)', background: 'none', color: 'var(--expense)', fontWeight: 600, cursor: 'pointer', marginTop: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -196,6 +182,75 @@ export function Settings() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** Expense or income categories: pencil renames, trash deletes (with confirmation), income ones also pick an icon. */
+function CategoryList({ kind, list }: { kind: 'expense' | 'income'; list: Category[] }) {
+  const app = useApp();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [newName, setNewName] = useState('');
+  const key = kind === 'expense' ? 'cats' : 'incomeCats';
+  const other = kind === 'expense' ? OTHER_EXPENSE : OTHER_INCOME;
+  const rename = (id: string) => {
+    const n = draft.trim();
+    if (n) app.commit((x) => ({ ...x, [key]: x[key].map((y) => (y.id === id ? { ...y, name: n } : y)) }));
+    setEditing(null);
+  };
+  const add = () => {
+    const n = newName.trim();
+    if (!n) return;
+    const c: Category = kind === 'expense' ? { id: uid('c'), name: n, budget: null } : { id: uid('in_'), name: n, budget: null, icon: 'income' };
+    app.commit((x) => ({ ...x, [key]: x[key].concat([c]) }));
+    setNewName('');
+  };
+  const iconBtn = { width: 44, height: 44, border: 0, background: 'none', color: 'var(--ink2)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10, flex: 'none' } as const;
+  return (
+    <div className="card" style={{ borderRadius: 18, overflow: 'hidden' }}>
+      {list.map((c, i) => {
+        const inc = kind === 'income';
+        const tile = (
+          <span className="tile" style={{ width: 32, height: 32, borderRadius: 10, background: inc ? 'var(--income-soft)' : catBg(c.id), color: inc ? 'var(--income)' : catFg(c.id) }}>
+            {inc ? <Icon name={isIconName(c.icon) ? c.icon : 'income'} size={18} /> : <CatGlyph cat={c} size={17} />}
+          </span>
+        );
+        return (
+          <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 4px 4px 14px', minHeight: 52, borderTop: divider(i) }}>
+            {inc ? (
+              <button onClick={() => app.openSheet({ kind: 'iconPick', id: c.id })} aria-label={`Change icon for ${c.name}`} style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', display: 'flex' }}>{tile}</button>
+            ) : tile}
+            {editing === c.id ? (
+              <input
+                autoFocus
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') rename(c.id); if (e.key === 'Escape') setEditing(null); }}
+                onBlur={() => rename(c.id)}
+                aria-label="Category name"
+                style={{ flex: 1, minWidth: 0, border: '1px solid var(--line)', background: 'var(--bg)', borderRadius: 10, padding: '8px 10px', outline: 'none' }}
+              />
+            ) : (
+              <span style={{ flex: 1, minWidth: 0 }} className="ellipsis">{c.name}</span>
+            )}
+            <button onClick={() => { setEditing(c.id); setDraft(c.name); }} aria-label={`Rename ${c.name}`} style={iconBtn}>
+              <Icon name="pencil" size={18} />
+            </button>
+            {c.id === other ? (
+              <span style={{ ...iconBtn, cursor: 'default' }} title="Other can't be deleted" />
+            ) : (
+              <button onClick={() => app.openSheet({ kind: 'catDelete', cat: kind, id: c.id })} aria-label={`Delete ${c.name}`} style={{ ...iconBtn, color: 'var(--expense)' }}>
+                <Icon name="trash" size={18} />
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <div style={{ display: 'flex', gap: 8, padding: '8px 8px 8px 16px', borderTop: '1px solid var(--line)' }}>
+        <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={kind === 'expense' ? 'New expense category' : 'New income category'} aria-label={kind === 'expense' ? 'New expense category' : 'New income category'} style={{ flex: 1, minWidth: 0, border: 0, background: 'none', outline: 'none' }} />
+        <button className="btn-soft row-btn" onClick={add} style={{ borderRadius: 10, height: 40, padding: '0 14px' }}><Icon name="plus" size={16} />Add</button>
+      </div>
     </div>
   );
 }

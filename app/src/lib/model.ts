@@ -2,7 +2,6 @@ export type Role = 'Salary' | 'Savings' | 'Investment';
 export type AcctType = 'Bank' | 'E-wallet' | 'Cash';
 /** `adjust` = untracked difference found by reconciling; `revalue` = market gain/loss on an investment. */
 export type TxnType = 'expense' | 'income' | 'transfer' | 'adjust' | 'revalue';
-export type IncomeSource = 'Salary' | 'Bonus' | 'Interest' | 'Other';
 export type ThemePref = 'system' | 'light' | 'dark';
 
 export interface Account {
@@ -15,13 +14,18 @@ export interface Account {
   target: number | null;
   /** Last day the balance was checked against the bank app. */
   lastRec: string;
+  /** The user's own logo, a 128px square PNG data URL. Without one an initials badge shows. */
+  logo?: string;
 }
 
 export interface Category {
   id: string;
   name: string;
   budget: number | null;
-  archived: boolean;
+  /** Kept for older saved data; categories are now deleted, not archived. */
+  archived?: boolean;
+  /** Icon name, used by income categories. */
+  icon?: string;
 }
 
 export interface Txn {
@@ -33,8 +37,10 @@ export interface Txn {
   amount: number;
   acct: string;
   to?: string;
+  /** Expense category id, or income category id for income. */
   cat?: string;
-  source?: IncomeSource;
+  /** Older saved data only: income source before income categories existed. */
+  source?: string;
   date: string;
   note: string;
   auto?: boolean;
@@ -85,6 +91,7 @@ export interface Data {
   onboarded: boolean;
   accounts: Account[];
   cats: Category[];
+  incomeCats: Category[];
   txns: Txn[];
   recurring: Rule[];
   pending: Pending | null;
@@ -101,7 +108,25 @@ export const DEFAULT_CATS: Category[] = [
   ['entertainment', 'Entertainment'],
   ['health', 'Health'],
   ['other', 'Other'],
-].map(([id, name]) => ({ id, name, budget: null, archived: false }));
+].map(([id, name]) => ({ id, name, budget: null }));
+
+/** Income categories; ids start with "in_" so they never clash with expense categories. */
+export const INTEREST = 'in_interest';
+export const OTHER_EXPENSE = 'other';
+export const OTHER_INCOME = 'in_other';
+export const DEFAULT_INCOME_CATS: Category[] = [
+  ['in_salary', 'Salary', 'briefcase'],
+  ['in_bonus', 'Bonus', 'star'],
+  ['in_freelance', 'Freelance', 'laptop'],
+  ['in_investment', 'Investment', 'invest'],
+  [INTEREST, 'Interest', 'percent'],
+  ['in_gift', 'Gift', 'gift'],
+  [OTHER_INCOME, 'Other', 'income'],
+].map(([id, name, icon]) => ({ id, name, icon, budget: null }));
+
+/** Picks an income category from a name, for recurring rules and older data. */
+export const incomeCatFor = (name: string) =>
+  /salary|gaji|payroll/i.test(name) ? 'in_salary' : /interest|bunga/i.test(name) ? INTEREST : /bonus/i.test(name) ? 'in_bonus' : OTHER_INCOME;
 
 export const defaultSettings = (): Settings => ({
   payday: 25,
@@ -121,6 +146,7 @@ export const emptyData = (): Data => ({
   onboarded: false,
   accounts: [],
   cats: DEFAULT_CATS.map((c) => ({ ...c })),
+  incomeCats: DEFAULT_INCOME_CATS.map((c) => ({ ...c })),
   txns: [],
   recurring: [],
   pending: null,
@@ -161,7 +187,46 @@ export const acctOf = (d: Data, id: string | undefined): Account =>
   };
 
 export const catOf = (d: Data, id: string | undefined): Category =>
-  d.cats.find((c) => c.id === id) || { id: 'other', name: 'Other', budget: null, archived: false };
+  d.cats.find((c) => c.id === id) || { id: OTHER_EXPENSE, name: 'Other', budget: null };
+
+export const incomeCatOf = (d: Data, id: string | undefined): Category =>
+  d.incomeCats.find((c) => c.id === id) || { id: OTHER_INCOME, name: 'Other', icon: 'income', budget: null };
+
+export const isInterest = (t: Txn) => t.type === 'income' && t.cat === INTEREST;
+
+/** Deletes a category; its transactions, budgets and rules move to that kind's "Other". */
+export function deleteCategory(d: Data, kind: 'expense' | 'income', id: string): Data {
+  const other = kind === 'expense' ? OTHER_EXPENSE : OTHER_INCOME;
+  if (id === other) return d;
+  const list = kind === 'expense' ? 'cats' : 'incomeCats';
+  return {
+    ...d,
+    [list]: d[list].filter((c) => c.id !== id),
+    txns: d.txns.map((t) => (t.type === kind && t.cat === id ? { ...t, cat: other } : t)),
+    recurring: d.recurring.map((r) => (r.type === kind && r.cat === id ? { ...r, cat: other } : r)),
+  };
+}
+
+/** Deletes an account with all its transactions. The last Salary account can't be deleted. */
+export function deleteAccount(d: Data, id: string): Data {
+  const a = d.accounts.find((x) => x.id === id);
+  if (!a || (a.role === 'Salary' && d.accounts.filter((x) => x.role === 'Salary').length <= 1)) return d;
+  return {
+    ...d,
+    accounts: d.accounts.filter((x) => x.id !== id),
+    txns: d.txns.filter((t) => t.acct !== id && t.to !== id),
+    recurring: d.recurring.filter((r) => r.acct !== id),
+    pending: d.pending && (d.pending.from === id || d.pending.to === id) ? null : d.pending,
+    settings: { ...d.settings, defSav: d.settings.defSav === id ? null : d.settings.defSav, lastAcct: d.settings.lastAcct === id ? null : d.settings.lastAcct },
+  };
+}
+
+/** Account of the most recent transaction, the default "paid from" for a new entry. */
+export function latestAcct(d: Data) {
+  let best: Txn | null = null;
+  for (const t of d.txns) if (!best || t.date > best.date || (t.date === best.date && t.seq > best.seq)) best = t;
+  return best && d.accounts.some((a) => a.id === best!.acct) ? best.acct : null;
+}
 
 /** The primary Salary account: the first one, where pay lands and the month-end sweep starts. */
 export const primarySalary = (d: Data) => d.accounts.find((a) => a.role === 'Salary') || null;

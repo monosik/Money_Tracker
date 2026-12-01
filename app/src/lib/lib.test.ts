@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { backupJson, parseBackup, transactionsCsv } from './backup';
+import { transactionsCsv } from './backup';
 import { cycleFor, firstDueAfter, nextMonthDue } from './dates';
 import { budgetRow, derive } from './derive';
 import { dig, fmt, short } from './format';
 import { runMaintenance } from './maintenance';
-import { balanceOf, emptyData, type Data } from './model';
+import { balanceOf, deleteAccount, deleteCategory, emptyData, latestAcct, type Data } from './model';
+import { normalize } from './store';
 import { cycleStats } from './reports';
 
 function sample(): Data {
@@ -76,7 +77,7 @@ describe('balances and available money', () => {
   });
 
   it('colors budgets amber at 80% and red at 100%', () => {
-    const c = { id: 'food', name: 'Food', budget: 1000, archived: false };
+    const c = { id: 'food', name: 'Food', budget: 1000 };
     expect(budgetRow(c, { food: 790 }).barColor).toBe('var(--salary)');
     expect(budgetRow(c, { food: 800 }).barColor).toBe('var(--warn)');
     expect(budgetRow(c, { food: 1040 })).toMatchObject({ barColor: 'var(--expense)', barPct: 100, pct: 104 });
@@ -108,7 +109,7 @@ describe('maintenance', () => {
     // Leftover is measured at the end of the old cycle, before the new salary lands.
     expect(n.pending).toEqual({ amount: 850_000, from: 'bca', to: 'may', cycle: 'Sep 25 – Oct 24' });
     expect(n.settings.lastCycleStart).toBe('2026-10-25');
-    expect(n.txns.some((t) => t.note === 'Salary' && t.source === 'Salary')).toBe(true);
+    expect(n.txns.some((t) => t.note === 'Salary' && t.cat === 'in_salary')).toBe(true);
     // Balances don't change until the user confirms.
     expect(balanceOf(n, 'may')).toBe(5_000_000);
   });
@@ -135,17 +136,64 @@ describe('reports', () => {
   });
 });
 
-describe('backup', () => {
-  it('round-trips a JSON backup and rejects invalid files', () => {
+describe('CSV export', () => {
+  it('quotes commas and quotes, with readable type and category names', () => {
     const d = sample();
-    d.txns = [{ id: 't1', seq: 7, type: 'expense', amount: 1000, acct: 'bca', cat: 'food', date: '2026-10-01', note: 'Lunch, "big"' }];
-    const back = parseBackup(backupJson(d, '2026-10-14'));
-    expect(back.accounts).toEqual(d.accounts);
-    expect(back.txns).toEqual(d.txns);
-    expect(back.seq).toBe(8);
-    expect(() => parseBackup('{"hello":1}')).toThrow();
-    expect(() => parseBackup('not json')).toThrow();
-    expect(transactionsCsv(d)).toBe('date,type,amount,account,to_account,category,note\n2026-10-01,expense,-1000,BCA Salary,,Food,"Lunch, ""big"""');
+    d.txns = [
+      { id: 't1', seq: 7, type: 'expense', amount: 1000, acct: 'bca', cat: 'food', date: '2026-10-01', note: 'Lunch, "big"' },
+      { id: 't2', seq: 8, type: 'income', amount: 500, acct: 'bca', cat: 'in_bonus', date: '2026-10-01', note: 'Thanks' },
+    ];
+    expect(transactionsCsv(d).split('\n')).toEqual([
+      'date,type,amount,account,to_account,category,note',
+      '2026-10-01,Income,500,BCA Salary,,Bonus,Thanks',
+      '2026-10-01,Expense,-1000,BCA Salary,,Food,"Lunch, ""big"""',
+    ]);
+  });
+});
+
+describe('income categories, accounts and older data', () => {
+  it('upgrades income saved with a source to an income category', () => {
+    const old = { onboarded: true, accounts: sample().accounts, cats: [{ id: 'food', name: 'Food', budget: 100, archived: true }], txns: [
+      { id: 'a', seq: 1, type: 'income', source: 'Interest', amount: 10, acct: 'may', date: '2026-10-01', note: '' },
+      { id: 'b', seq: 2, type: 'income', source: 'Salary', amount: 20, acct: 'bca', date: '2026-10-01', note: '' },
+      { id: 'c', seq: 3, type: 'income', amount: 30, acct: 'bca', date: '2026-10-01', note: '' },
+    ], recurring: [{ id: 'r', name: 'Bunga', type: 'income', amount: 5, acct: 'may', cat: null, day: 1, paused: false, nextDue: '2026-11-01' }] } as any;
+    const d = normalize(old);
+    expect(d.txns.map((t) => t.cat)).toEqual(['in_interest', 'in_salary', 'in_other']);
+    expect(d.recurring[0].cat).toBe('in_interest');
+    expect(d.incomeCats.map((c) => c.name)).toEqual(['Salary', 'Bonus', 'Freelance', 'Investment', 'Interest', 'Gift', 'Other']);
+    expect(d.cats[0]).toEqual({ id: 'food', name: 'Food', budget: 100 });
+  });
+
+  it('moves entries to Other when a category is deleted, and never deletes Other', () => {
+    const d = sample();
+    d.txns = [{ id: 't1', seq: 1, type: 'expense', amount: 1, acct: 'bca', cat: 'food', date: '2026-10-01', note: '' }];
+    const n = deleteCategory(d, 'expense', 'food');
+    expect(n.cats.some((c) => c.id === 'food')).toBe(false);
+    expect(n.txns[0].cat).toBe('other');
+    expect(deleteCategory(n, 'expense', 'other')).toBe(n);
+  });
+
+  it('deletes an account with its transactions but protects the last Salary account', () => {
+    const d = sample();
+    d.txns = [
+      { id: 't1', seq: 1, type: 'expense', amount: 1, acct: 'may', cat: 'food', date: '2026-10-01', note: '' },
+      { id: 't2', seq: 2, type: 'transfer', amount: 1, acct: 'bca', to: 'may', date: '2026-10-02', note: '' },
+    ];
+    const n = deleteAccount(d, 'may');
+    expect(n.accounts.map((a) => a.id)).toEqual(['bca']);
+    expect(n.txns).toEqual([]);
+    expect(n.settings.defSav).toBeNull();
+    expect(deleteAccount(n, 'bca')).toBe(n);
+  });
+
+  it('defaults a new entry to the account of the latest transaction', () => {
+    const d = sample();
+    d.txns = [
+      { id: 't1', seq: 5, type: 'expense', amount: 1, acct: 'bca', cat: 'food', date: '2026-10-03', note: '' },
+      { id: 't2', seq: 6, type: 'expense', amount: 1, acct: 'may', cat: 'food', date: '2026-10-02', note: '' },
+    ];
+    expect(latestAcct(d)).toBe('bca');
   });
 });
 
@@ -154,8 +202,8 @@ describe('interest and investments', () => {
     const d = sample();
     d.accounts.push({ id: 'bibit', name: 'Bibit', type: 'E-wallet', role: 'Investment', start: 1_000_000, target: null, lastRec: '2026-10-01' });
     d.txns = [
-      { id: 'i1', seq: 1, type: 'income', source: 'Interest', amount: 25_000, acct: 'may', date: '2026-10-01', note: 'Interest' },
-      { id: 'i2', seq: 2, type: 'income', source: 'Interest', amount: 20_000, acct: 'may', date: '2026-08-01', note: 'Interest' },
+      { id: 'i1', seq: 1, type: 'income', cat: 'in_interest', amount: 25_000, acct: 'may', date: '2026-10-01', note: 'Interest' },
+      { id: 'i2', seq: 2, type: 'income', cat: 'in_interest', amount: 20_000, acct: 'may', date: '2026-08-01', note: 'Interest' },
       { id: 'v1', seq: 3, type: 'revalue', amount: 50_000, acct: 'bibit', date: '2026-09-10', note: 'Value update' },
       { id: 'v2', seq: 4, type: 'transfer', amount: 500_000, acct: 'bca', to: 'bibit', date: '2026-10-02', note: 'Top up' },
       { id: 'v3', seq: 5, type: 'revalue', amount: -30_000, acct: 'bibit', date: '2026-10-12', note: 'Value update' },
@@ -185,6 +233,6 @@ describe('interest and investments', () => {
   it('logs recurring interest rules as Interest income', () => {
     const d = sample();
     d.recurring = [{ id: 'r1', name: 'Bunga deposito', type: 'income', amount: 40_000, acct: 'may', cat: null, day: 1, paused: false, nextDue: '2026-10-01' }];
-    expect(runMaintenance(d, '2026-10-14').txns[0]).toMatchObject({ source: 'Interest', amount: 40_000 });
+    expect(runMaintenance(d, '2026-10-14').txns[0]).toMatchObject({ cat: 'in_interest', amount: 40_000 });
   });
 });

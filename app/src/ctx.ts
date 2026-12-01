@@ -1,11 +1,17 @@
 import { createContext, useContext } from 'react';
 import type { Derived } from './lib/derive';
-import type { Data, IncomeSource, Rule, Txn } from './lib/model';
+import type { Data, Rule, Txn } from './lib/model';
+import type { QaPreset } from './sheets/QuickAdd';
 
 export type Screen = 'onboarding' | 'home' | 'txns' | 'reports' | 'accounts' | 'acct' | 'budgets' | 'recurring' | 'settings';
 
 export type Sheet =
-  | { kind: 'qa'; edit?: Txn; preset?: { mode: 'income'; source: IncomeSource; acct: string } }
+  | { kind: 'qa'; edit?: Txn; preset?: QaPreset }
+  | { kind: 'scan' }
+  | { kind: 'details'; txn: Txn }
+  | { kind: 'acctEdit'; acct: string }
+  | { kind: 'catDelete'; cat: 'expense' | 'income'; id: string }
+  | { kind: 'iconPick'; id: string }
   | { kind: 'more' }
   | { kind: 'recon'; acct: string }
   | { kind: 'rule'; rule: Rule | null }
@@ -16,9 +22,12 @@ export interface Filters {
   type: string;
   acct: string;
   cat: string;
-  range: 'cycle' | '7' | 'all';
+  /** Pay cycle to show: 0 is the current one, -1 the one before, and so on. */
+  off: number;
+  /** Search text; when set, every cycle is searched. */
+  q: string;
 }
-export const ALL_FILTERS: Filters = { type: 'all', acct: 'all', cat: 'all', range: 'cycle' };
+export const ALL_FILTERS: Filters = { type: 'all', acct: 'all', cat: 'all', off: 0, q: '' };
 
 export interface App {
   data: Data;

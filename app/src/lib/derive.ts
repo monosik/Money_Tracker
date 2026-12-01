@@ -1,5 +1,5 @@
 import { addDays, cycleFor, dayDiff } from './dates';
-import { balanceOf, type Category, type Data } from './model';
+import { balanceOf, isInterest, type Category, type Data } from './model';
 
 export type Derived = ReturnType<typeof derive>;
 
@@ -26,7 +26,6 @@ export function derive(d: Data, today: string) {
     cycTx.filter((t) => t.type === 'expense' && t.acct === id).reduce((s, t) => s + t.amount, 0);
   const savSpent = savA.reduce((s, a) => s + savSpentOf(a.id), 0);
   const yearStart = today.slice(0, 4) + '-01-01';
-  const isInterest = (t: Data['txns'][number]) => t.type === 'income' && t.source === 'Interest';
   /** Interest paid into an account this cycle and this calendar year. */
   const interestOf = (id: string) => ({
     cycle: cycTx.filter((t) => isInterest(t) && t.acct === id).reduce((s, t) => s + t.amount, 0),
@@ -41,7 +40,7 @@ export function derive(d: Data, today: string) {
   const invGain = invA.reduce((s, a) => s + growthOf(a.id).gain, 0);
   const invStart = invA.reduce((s, a) => s + growthOf(a.id).startValue, 0);
   const sorted = d.txns.slice().sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
-  const activeCats = d.cats.filter((c) => !c.archived);
+  const activeCats = d.cats;
   return { cyc, bal, salA, savA, invA, salBal, savTotal, invTotal, interestOf, savInterest, growthOf, invGain, invStart, upSum, avail, daysLeft, cycTx, spentBy, savSpentOf, savSpent, sorted, activeCats };
 }
 

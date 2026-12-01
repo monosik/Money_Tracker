@@ -3,9 +3,10 @@ import { useApp } from '../ctx';
 import { targetPct } from '../lib/derive';
 import { addDays, cycleFor, dayDiff } from '../lib/dates';
 import { dig, fmt, onlyDigits } from '../lib/format';
-import { balanceOf, type Account, type Role } from '../lib/model';
-import { acctIcon, Bar, changeLabel, divider, Label, roleColor, roleIcon } from '../components/ui';
+import { balanceOf, INTEREST, type Account, type Role } from '../lib/model';
+import { AcctBadge, Bar, changeLabel, divider, Label, roleColor, roleIcon } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { logoFromFile } from '../lib/logo';
 import { deco, TxnIcon } from '../components/txn';
 
 const checked = (a: Account, today: string) => {
@@ -17,18 +18,14 @@ export function Accounts() {
   const app = useApp();
   const { d, today } = app;
   const open = (a: Account) => app.go('acct', { acctId: a.id });
-  const badge = (a: Account) => (
-    <span className="tile" style={{ width: 40, height: 40, borderRadius: 12, background: roleColor(a.role).soft, color: roleColor(a.role).c }}>
-      <Icon name={acctIcon(a)} size={22} />
-    </span>
-  );
+  const badge = (a: Account) => <AcctBadge a={a} size={40} radius={12} />;
   const group = (role: Role, label: string) => <Label icon={roleIcon(role)} color={roleColor(role).c} size={14}>{label}</Label>;
 
   return (
     <div className="screen">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
         <div className="title">Accounts</div>
-        <button className="btn-line row-btn" onClick={() => app.openSheet({ kind: 'account' })} style={{ borderRadius: 10, height: 36, padding: '0 14px' }}><Icon name="plus" size={16} />Add account</button>
+        <button className="btn-line row-btn" onClick={() => app.openSheet({ kind: 'account' })} style={{ borderRadius: 10, height: 44, padding: '0 14px' }}><Icon name="plus" size={16} />Add account</button>
       </div>
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 4px', fontSize: 13 }}>
@@ -104,12 +101,29 @@ export function Accounts() {
   );
 }
 
+const smallSelect = { minWidth: 0, minHeight: 36, border: '1px solid var(--line)', background: 'var(--surface)', borderRadius: 10, padding: '6px 8px', fontSize: 13 } as const;
+
 export function AccountDetail() {
   const app = useApp();
   const { data, d, today } = app;
   const [targetDraft, setTargetDraft] = useState('');
+  const [off, setOff] = useState<'all' | number>(0);
+  const [catF, setCatF] = useState('all');
   const da = data.accounts.find((a) => a.id === app.acctId);
   if (!da) return null;
+
+  const onLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const logo = await logoFromFile(f);
+      app.commit((x) => ({ ...x, accounts: x.accounts.map((a) => (a.id === da.id ? { ...a, logo } : a)) }));
+      app.toast('Logo updated');
+    } catch (err) {
+      app.toast((err as Error).message);
+    }
+  };
 
   const b = d.bal(da.id);
   const isSav = da.role === 'Savings';
@@ -127,7 +141,13 @@ export function AccountDetail() {
     : [];
   const pct = targetPct(b, da.target);
   const sp = isSav ? d.savSpentOf(da.id) : 0;
-  const items = d.sorted.filter((t) => t.acct === da.id || t.to === da.id).map((t) => deco(data, t, da.id));
+  const mine = d.sorted.filter((t) => t.acct === da.id || t.to === da.id);
+  const months = Array.from({ length: 12 }, (_, i) => cycleFor(today, data.settings.payday, -i));
+  const range = off === 'all' ? null : months[-off];
+  const items = mine
+    .filter((t) => (!range || (t.date >= range.s && t.date <= range.e)) && (catF === 'all' || t.cat === catF))
+    .map((t) => deco(data, t, da.id));
+  const usedCats = new Set(mine.map((t) => t.cat).filter(Boolean));
   const lr = dayDiff(da.lastRec || today, today);
   const saveTarget = () => {
     const tg = Number(targetDraft);
@@ -138,13 +158,20 @@ export function AccountDetail() {
 
   return (
     <div className="screen" style={{ paddingTop: 4 }}>
-      <button className="link" onClick={() => app.go('accounts')} style={{ alignSelf: 'flex-start', fontSize: 15, padding: '6px 4px', display: 'flex', alignItems: 'center', gap: 2 }}><Icon name="chev-l" />Accounts</button>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <button className="link" onClick={() => app.go('accounts')} style={{ fontSize: 15, minHeight: 44, padding: '0 4px', display: 'flex', alignItems: 'center', gap: 2 }}><Icon name="chev-l" />Accounts</button>
+        <button className="btn-line row-btn" onClick={() => app.openSheet({ kind: 'acctEdit', acct: da.id })} style={{ height: 40, padding: '0 14px', borderRadius: 10 }}><Icon name="pencil" size={16} />Edit</button>
+      </div>
       <div className="card" style={{ borderRadius: 24, padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <span className="tile" style={{ width: 52, height: 52, borderRadius: 16, background: rc.soft, color: rc.c }}>
-            <Icon name={acctIcon(da)} size={28} />
-          </span>
-          <div style={{ minWidth: 0 }}>
+          <label title="Add your own logo" style={{ position: 'relative', cursor: 'pointer', flex: 'none' }}>
+            <AcctBadge a={da} size={52} radius={16} />
+            <span className="tile" style={{ position: 'absolute', right: -6, bottom: -6, width: 24, height: 24, borderRadius: '50%', background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--ink2)' }}>
+              <Icon name="camera" size={13} />
+            </span>
+            <input type="file" accept="image/*" onChange={onLogo} aria-label={`Add a logo for ${da.name}`} style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }} />
+          </label>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 20, fontWeight: 700 }}>{da.name}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginTop: 2 }}>
               <span style={{ fontWeight: 600, color: rc.c }}>{da.role}</span>
@@ -178,7 +205,7 @@ export function AccountDetail() {
               {interest.year ? `+${fmt(interest.year)} interest this year` : 'No interest logged this year'}
               {interest.cycle > 0 && <span style={{ color: 'var(--ink3)' }}> · +{fmt(interest.cycle)} this cycle</span>}
             </span>
-            <button className="btn-soft" onClick={() => app.openSheet({ kind: 'qa', preset: { mode: 'income', source: 'Interest', acct: da.id } })} style={{ borderRadius: 10, height: 34, padding: '0 12px', whiteSpace: 'nowrap', fontSize: 13 }}>+ Log interest</button>
+            <button className="btn-soft" onClick={() => app.openSheet({ kind: 'qa', preset: { mode: 'income', cat: INTEREST, acct: da.id } })} style={{ borderRadius: 10, height: 34, padding: '0 12px', whiteSpace: 'nowrap', fontSize: 13 }}>+ Log interest</button>
           </div>
         )}
         {isInv && (
@@ -208,7 +235,17 @@ export function AccountDetail() {
           </div>
         </>
       )}
-      <div style={{ fontWeight: 600, padding: '0 4px' }}>Transactions</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 4px' }}>
+        <div style={{ fontWeight: 600, flex: 1 }}>Transactions</div>
+        <select aria-label="Month" value={String(off)} onChange={(e) => setOff(e.target.value === 'all' ? 'all' : Number(e.target.value))} style={smallSelect}>
+          <option value="all">All months</option>
+          {months.map((c, i) => <option key={c.s} value={-i}>{c.label}</option>)}
+        </select>
+        <select aria-label="Category" value={catF} onChange={(e) => setCatF(e.target.value)} style={{ ...smallSelect, maxWidth: 120 }}>
+          <option value="all">All categories</option>
+          {[...data.cats, ...data.incomeCats].filter((c) => usedCats.has(c.id)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </div>
       <div className="card" style={{ borderRadius: 18, overflow: 'hidden' }}>
         {items.map((t, i) => (
           <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderTop: divider(i) }}>
@@ -217,7 +254,7 @@ export function AccountDetail() {
             <div style={{ fontWeight: 600, color: t.amtColor, whiteSpace: 'nowrap' }}>{t.amtStr}</div>
           </div>
         ))}
-        {!items.length && <div style={{ padding: '22px 16px', color: 'var(--ink2)', fontSize: 14 }}>No transactions on this account yet.</div>}
+        {!items.length && <div style={{ padding: '22px 16px', color: 'var(--ink2)', fontSize: 14 }}>{mine.length ? 'No transactions match these filters.' : 'No transactions on this account yet.'}</div>}
       </div>
     </div>
   );

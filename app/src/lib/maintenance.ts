@@ -1,8 +1,5 @@
 import { cycleFor, nextMonthDue } from './dates';
-import { balanceOf, primarySalary, type Data, type IncomeSource, type Txn } from './model';
-
-const incomeSource = (name: string): IncomeSource =>
-  /salary|gaji|payroll/i.test(name) ? 'Salary' : /interest|bunga/i.test(name) ? 'Interest' : /bonus/i.test(name) ? 'Bonus' : 'Other';
+import { balanceOf, incomeCatFor, primarySalary, type Data, type Txn } from './model';
 
 /**
  * Brings stored data up to `today`:
@@ -33,9 +30,7 @@ export function runMaintenance(d: Data, today: string): Data {
           note: r.name,
           auto: true,
           ruleId: r.id,
-          ...(r.type === 'expense'
-            ? { cat: r.cat || 'other' }
-            : { source: incomeSource(r.name) }),
+          cat: r.cat || (r.type === 'expense' ? 'other' : incomeCatFor(r.name)),
         });
       }
       due = nextMonthDue(due, r.day);

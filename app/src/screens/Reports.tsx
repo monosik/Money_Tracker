@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useApp } from '../ctx';
 import { fmt, short } from '../lib/format';
-import { catChart, catOf } from '../lib/model';
+import { catBg, catChart, catFg, catOf, incomeCatOf } from '../lib/model';
 import { lastCycles } from '../lib/reports';
-import { changeLabel } from '../components/ui';
-import { Icon } from '../components/Icon';
+import { Bar, CatGlyph, catLabel, changeLabel, Seg } from '../components/ui';
+import { Icon, isIconName } from '../components/Icon';
 
 const N = 6;
 
@@ -93,6 +93,7 @@ export function Reports() {
           </div>
         </>
       )}
+      {(R.total > 0 || R.incomeTotal > 0) && <SpentIncomeCard spent={R.byCat} spentTotal={R.total} income={R.incomeBy} incomeTotal={R.incomeTotal} key={R.cyc.s} />}
 
       <div className="card" style={{ borderRadius: 22, padding: 18 }}>
         <div style={{ fontWeight: 600, marginBottom: 14 }}>Spending, last 6 cycles</div>
@@ -141,6 +142,67 @@ export function Reports() {
             ))}
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+type Row = { id: string; a: number };
+
+/** One card, two tabs: where money went and where it came from. Swipe sideways to switch tabs. */
+function SpentIncomeCard({ spent, spentTotal, income, incomeTotal }: { spent: Row[]; spentTotal: number; income: Row[]; incomeTotal: number }) {
+  const { data } = useApp();
+  const [tab, setTab] = useState<'spent' | 'income'>('spent');
+  const [all, setAll] = useState(false);
+  const sx = useRef<number | null>(null);
+  const rows = tab === 'spent' ? spent : income;
+  const total = tab === 'spent' ? spentTotal : incomeTotal;
+  const shown = all ? rows : rows.slice(0, 3);
+  const swap = (t: 'spent' | 'income') => { setTab(t); setAll(false); };
+  return (
+    <div
+      className="card"
+      style={{ borderRadius: 22, padding: 18, touchAction: 'pan-y' }}
+      onPointerDown={(e) => { sx.current = e.clientX; }}
+      onPointerUp={(e) => {
+        if (sx.current == null) return;
+        const dx = e.clientX - sx.current;
+        sx.current = null;
+        if (dx < -40) swap('income');
+        else if (dx > 40) swap('spent');
+      }}
+    >
+      <Seg font={14} value={tab} onChange={swap} opts={[{ label: 'Spent', value: 'spent', icon: 'spend' }, { label: 'Income', value: 'income', icon: 'income' }]} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', margin: '14px 0 4px' }}>
+        <span style={{ fontSize: 13, color: 'var(--ink3)' }}>{tab === 'spent' ? 'Total spent' : 'Total income'}</span>
+        <span style={{ fontWeight: 700, color: tab === 'spent' ? 'var(--expense)' : 'var(--income)' }}>{fmt(total)}</span>
+      </div>
+      {shown.map((r, i) => {
+        const inc = tab === 'income';
+        const c = inc ? incomeCatOf(data, r.id) : catOf(data, r.id);
+        const pct = total ? Math.round((r.a / total) * 100) : 0;
+        return (
+          <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}>
+            <span className="tile" style={{ width: 34, height: 34, borderRadius: 11, background: inc ? 'var(--income-soft)' : catBg(c.id), color: inc ? 'var(--income)' : catFg(c.id) }}>
+              {inc ? <Icon name={isIconName(c.icon) ? c.icon : 'income'} size={18} /> : <CatGlyph cat={c} size={18} />}
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="ellipsis" style={{ fontWeight: 500 }}>{inc ? c.name : catLabel(c.name)}</div>
+              <Bar pct={pct} color={inc ? 'var(--income)' : catChart(c.id)} h={6} style={{ marginTop: 6 }} />
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontWeight: 600 }}>{fmt(r.a)}</div>
+              <div style={{ fontSize: 12, color: 'var(--ink3)' }}>{pct}%</div>
+            </div>
+          </div>
+        );
+      })}
+      {!rows.length && <div style={{ padding: '14px 0 4px', fontSize: 14, color: 'var(--ink2)' }}>{tab === 'spent' ? 'No spending' : 'No income'} recorded in this cycle.</div>}
+      {rows.length > 3 && (
+        <button className="link row-btn" onClick={() => setAll(!all)} style={{ width: '100%', minHeight: 44, marginTop: 4, fontWeight: 600, gap: 4 }}>
+          {all ? 'Show less' : `Show all ${rows.length}`}
+          <Icon name={all ? 'chev-l' : 'chev-r'} size={16} style={{ transform: 'rotate(90deg)' }} />
+        </button>
       )}
     </div>
   );

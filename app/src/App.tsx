@@ -119,7 +119,7 @@ export function App() {
   const toast = useCallback((msg: string, undo?: Data) => {
     clearTimeout(toastTimer.current);
     setToast({ msg, undo });
-    toastTimer.current = window.setTimeout(() => setToast(null), 4500);
+    toastTimer.current = window.setTimeout(() => setToast(null), undo ? 5000 : 3000);
   }, []);
   const commit = useCallback(
     (fn: (d: Data) => Data, undoMsg?: string) => {
@@ -200,8 +200,11 @@ export function App() {
       <div className="toast" role="status">
         <span style={{ flex: 1, fontSize: 14 }}>{toastState.msg}</span>
         {toastState.undo && (
-          <button onClick={undo} style={{ border: 0, background: 'none', color: 'var(--bg)', fontWeight: 700, padding: '0 14px', height: 40, cursor: 'pointer', textDecoration: 'underline' }}>Undo</button>
+          <button onClick={undo} style={{ border: 0, background: 'none', color: 'var(--bg)', fontWeight: 700, padding: '0 12px', height: 44, cursor: 'pointer', textDecoration: 'underline' }}>Undo</button>
         )}
+        <button onClick={() => { clearTimeout(toastTimer.current); setToast(null); }} aria-label="Close message" style={{ border: 0, background: 'none', color: 'var(--bg)', width: 40, height: 44, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0.8 }}>
+          <Icon name="x" size={18} />
+        </button>
       </div>
     </div>
   );
