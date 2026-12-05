@@ -32,7 +32,7 @@ export function SheetHost() {
         {s.kind === 'qa' && <QuickAdd edit={s.edit} preset={s.preset} />}
         {s.kind === 'scan' && <ScanSheet />}
         {s.kind === 'details' && <DetailsSheet txn={s.txn} />}
-        {s.kind === 'acctEdit' && <AcctEditSheet acct={s.acct} />}
+        {s.kind === 'acctEdit' && <AcctEditSheet acct={s.acct} del={s.del} />}
         {s.kind === 'catDelete' && <CatDeleteSheet cat={s.cat} id={s.id} />}
         {s.kind === 'iconPick' && <IconPickSheet id={s.id} />}
         {s.kind === 'more' && <More />}

@@ -9,7 +9,7 @@ export type Sheet =
   | { kind: 'qa'; edit?: Txn; preset?: QaPreset }
   | { kind: 'scan' }
   | { kind: 'details'; txn: Txn }
-  | { kind: 'acctEdit'; acct: string }
+  | { kind: 'acctEdit'; acct: string; del?: boolean }
   | { kind: 'catDelete'; cat: 'expense' | 'income'; id: string }
   | { kind: 'iconPick'; id: string }
   | { kind: 'more' }

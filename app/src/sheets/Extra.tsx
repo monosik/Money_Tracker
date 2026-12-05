@@ -153,15 +153,15 @@ export function DetailsSheet({ txn }: { txn: Txn }) {
 }
 
 /** Rename an account, change its type, set or remove its logo, or delete it. */
-export function AcctEditSheet({ acct }: { acct: string }) {
+export function AcctEditSheet({ acct, del: askDelete }: { acct: string; del?: boolean }) {
   const app = useApp();
   const { data } = app;
   const a = acctOf(data, acct);
   const [name, setName] = useState(a.name);
   const [type, setType] = useState<AcctType>(a.type);
-  const [confirm, setConfirm] = useState(false);
-  const count = data.txns.filter((t) => t.acct === acct || t.to === acct).length;
   const lastSalary = a.role === 'Salary' && data.accounts.filter((x) => x.role === 'Salary').length <= 1;
+  const [confirm, setConfirm] = useState(!!askDelete && !lastSalary);
+  const count = data.txns.filter((t) => t.acct === acct || t.to === acct).length;
 
   const save = () => {
     const n = name.trim();
@@ -175,6 +175,15 @@ export function AcctEditSheet({ acct }: { acct: string }) {
     app.go('accounts');
   };
 
+  if (askDelete && lastSalary)
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={title}>Can't delete {a.name}</div>
+        <div style={{ fontSize: 14, color: 'var(--ink2)', lineHeight: 1.5 }}>It's your only Salary account, and the app needs at least one. Add another Salary account first, or change this one's name instead.</div>
+        <button className="btn-ink" onClick={app.closeSheet} style={{ height: 50, borderRadius: 14 }}>OK</button>
+      </div>
+    );
+
   if (confirm)
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -183,7 +192,7 @@ export function AcctEditSheet({ acct }: { acct: string }) {
           This removes the account and its {count} transaction{count === 1 ? '' : 's'}. You can undo it right after.
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button className="btn-line" onClick={() => setConfirm(false)} style={{ height: 50, borderRadius: 14 }}>Cancel</button>
+          <button className="btn-line" onClick={() => (askDelete ? app.closeSheet() : setConfirm(false))} style={{ height: 50, borderRadius: 14 }}>Cancel</button>
           <button className="btn" onClick={del} style={{ height: 50, borderRadius: 14, background: 'var(--expense)', color: 'var(--on-accent)' }}>Delete account</button>
         </div>
       </div>
