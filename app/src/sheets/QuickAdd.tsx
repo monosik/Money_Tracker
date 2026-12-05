@@ -1,8 +1,8 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { useApp } from '../ctx';
 import { addDays } from '../lib/dates';
-import { fmt, short } from '../lib/format';
-import { acctOf, catBg, catFg, catOf, incomeCatOf, latestAcct, type Category, type Txn, type TxnType } from '../lib/model';
+import { dig, fmt, onlyDigits, short } from '../lib/format';
+import { acctOf, OTHER_EXPENSE, catBg, catFg, catOf, incomeCatOf, latestAcct, type Category, type Txn, type TxnType } from '../lib/model';
 import { AcctBadge, CatGlyph, catLabel, chip, roleColor, roleIcon, Seg } from '../components/ui';
 import { Icon, isIconName } from '../components/Icon';
 
@@ -34,9 +34,12 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
   const set = (p: Partial<typeof q>) => setQ({ ...q, ...p });
   const [moreCats, setMoreCats] = useState(false);
   const [picking, setPicking] = useState<'acct' | 'to' | null>(null);
+  const [feeDigits, setFeeDigits] = useState('');
   const setMode = (m: Mode) => { setQ({ ...q, mode: m, cat: m === q.mode ? q.cat : null }); setMoreCats(false); };
 
   const amt = Number(q.digits) || 0;
+  // Transfer admin fee: only when adding a transfer; saved as a separate expense on the From account.
+  const fee = q.mode === 'transfer' && !edit ? Number(feeDigits) || 0 : 0;
   const a = acctOf(data, q.acct);
   const ab = d.bal(q.acct);
   const valid = !!amt && (q.mode === 'transfer' ? !!q.to && q.to !== q.acct : !!q.cat);
@@ -75,7 +78,21 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
     if (q.mode === 'transfer') t.to = q.to;
     else t.cat = q.cat!;
     const lastAcct = { lastAcct: q.acct };
-    if (edit) {
+    if (!edit && fee > 0) {
+      // One commit for both, so a single Undo removes the transfer and its fee.
+      app.commit(
+        (x) => ({
+          ...x,
+          settings: { ...x.settings, ...lastAcct },
+          seq: x.seq + 2,
+          txns: x.txns.concat([
+            { ...t, id: 'n' + x.seq, seq: x.seq },
+            { type: 'expense', amount: fee, acct: q.acct, cat: OTHER_EXPENSE, date: q.date, note: 'Transfer admin fee', id: 'n' + (x.seq + 1), seq: x.seq + 1 },
+          ]),
+        }),
+        'Transfer saved · ' + fmt(amt) + ' + ' + fmt(fee) + ' fee',
+      );
+    } else if (edit) {
       app.commit(
         (x) => ({ ...x, settings: { ...x.settings, ...lastAcct }, txns: x.txns.map((y) => (y.id === edit.id ? { ...t, id: y.id, seq: y.seq, auto: y.auto, ruleId: y.ruleId } : y)) }),
         'Changes saved',
@@ -204,6 +221,15 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
         <div>
           <div style={{ fontSize: 12, color: 'var(--ink3)', marginBottom: 6 }}>To</div>
           {acctPicker('to', q.to, (id) => set({ to: id }), q.acct)}
+          {!edit && (
+            <div style={{ marginTop: 10 }}>
+              <label className="money-field" style={{ background: 'var(--bg)', minHeight: 44 }}>
+                <span style={{ fontSize: 14 }}>Admin fee Rp</span>
+                <input value={dig(feeDigits)} onChange={(e) => setFeeDigits(onlyDigits(e.target.value, 9))} inputMode="numeric" placeholder="0 (optional)" aria-label="Admin fee" style={{ padding: '10px 6px', fontSize: 15 }} />
+              </label>
+              {fee > 0 && <div style={{ fontSize: 12, color: 'var(--ink3)', marginTop: 4, lineHeight: 1.4 }}>Saved as a separate {fmt(fee)} expense from {a.name}, under Other.</div>}
+            </div>
+          )}
         </div>
       )}
       {q.mode === 'expense' && a.role === 'Savings' && amt > 0 && (
@@ -212,10 +238,10 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
           <span>This will reduce your savings: <b>{a.name} {fmt(ab)} → {fmt(ab - amt)}</b></span>
         </div>
       )}
-      {q.mode !== 'income' && amt > 0 && amt > ab && (
+      {q.mode !== 'income' && amt > 0 && amt + fee > ab && (
         <div style={{ background: 'var(--warn-soft)', borderRadius: 12, padding: '10px 12px', fontSize: 13, lineHeight: 1.4, display: 'flex', gap: 10 }}>
           <Icon name="alert" style={{ color: 'var(--warn-ink)' }} />
-          <span>This is more than your {a.name} balance ({fmt(ab)}). You can still save it.</span>
+          <span>This is more than your {a.name} balance ({fmt(ab)}){fee ? ' with the admin fee' : ''}. You can still save it.</span>
         </div>
       )}
       <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
