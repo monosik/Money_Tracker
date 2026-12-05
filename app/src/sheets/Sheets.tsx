@@ -30,7 +30,7 @@ export function SheetHost() {
           </button>
         </div>
         {s.kind === 'qa' && <QuickAdd edit={s.edit} preset={s.preset} />}
-        {s.kind === 'scan' && <ScanSheet />}
+        {s.kind === 'scan' && <ScanSheet file={s.file} sample={s.sample} />}
         {s.kind === 'details' && <DetailsSheet txn={s.txn} />}
         {s.kind === 'acctEdit' && <AcctEditSheet acct={s.acct} del={s.del} />}
         {s.kind === 'catDelete' && <CatDeleteSheet cat={s.cat} id={s.id} />}

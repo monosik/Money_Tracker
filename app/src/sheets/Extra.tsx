@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { useApp } from '../ctx';
 import { dig, fmt, onlyDigits } from '../lib/format';
 import { acctOf, catOf, deleteAccount, deleteCategory, incomeCatOf, latestAcct, OTHER_EXPENSE, OTHER_INCOME, type AcctType, type Txn } from '../lib/model';
@@ -13,7 +13,7 @@ const field = { border: '1px solid var(--line)', background: 'var(--bg)', border
  * that keeps its key private, so nothing here reads the photo: it shows example lines the
  * user can review, edit and save, which is the flow a real scanner would feed.
  */
-export function ScanSheet() {
+export function ScanSheet({ file, sample }: { file?: File; sample?: boolean }) {
   const app = useApp();
   const { data, today } = app;
   const [photo, setPhoto] = useState<string | null>(null);
@@ -21,14 +21,11 @@ export function ScanSheet() {
   const [acct, setAcct] = useState(latestAcct(data) || data.accounts[0]?.id || '');
   const [items, setItems] = useState<{ on: boolean; type: 'expense' | 'income'; digits: string; cat: string; note: string }[]>([]);
 
-  const pick = (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (!f) return;
-    setPhoto(URL.createObjectURL(f));
+  // Simulated reading: example lines, clearly marked as such.
+  const read = (f: File | null) => {
+    setPhoto(f ? URL.createObjectURL(f) : null);
     setReading(true);
     setItems([]);
-    // Simulated reading: example lines, clearly marked as such.
     setTimeout(() => {
       const food = data.cats.find((c) => /food/i.test(c.name))?.id || OTHER_EXPENSE;
       const shop = data.cats.find((c) => /shop|household/i.test(c.name))?.id || OTHER_EXPENSE;
@@ -40,6 +37,16 @@ export function ScanSheet() {
       setReading(false);
     }, 700);
   };
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) read(f);
+  };
+  // Opened from Quick Add with a photo or the sample receipt: start reading straight away.
+  useEffect(() => {
+    if (file || sample) read(file || null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const setItem = (i: number, p: Partial<(typeof items)[number]>) => setItems(items.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const chosen = items.filter((x) => x.on && Number(x.digits) > 0);
 
@@ -61,7 +68,7 @@ export function ScanSheet() {
       <div style={title}>Scan a receipt</div>
       <div style={{ background: 'var(--warn-soft)', borderRadius: 12, padding: '10px 12px', fontSize: 13, lineHeight: 1.45, display: 'flex', gap: 10 }}>
         <Icon name="alert" style={{ color: 'var(--warn-ink)' }} />
-        <span><b>Demo.</b> The photo isn't read yet: the lines below are examples. Review them and keep only what's right.</span>
+        <span><b>Demo.</b> {sample && !photo ? 'This is a sample receipt.' : "The photo isn't read yet: the lines below are examples."} Review them and keep only what's right.</span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         <label className="btn-line row-btn" style={{ height: 48, borderRadius: 14 }}>

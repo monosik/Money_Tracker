@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { useApp } from '../ctx';
 import { addDays } from '../lib/dates';
 import { fmt, short } from '../lib/format';
@@ -14,6 +14,8 @@ export interface QaPreset {
   date?: string;
 }
 
+const scanBtn = { height: 46, borderRadius: 14, border: '1.5px dashed var(--line)', background: 'none', color: 'var(--ink)', fontSize: 14, fontWeight: 600, cursor: 'pointer' } as const;
+
 export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
   const app = useApp();
   const { data, d, today } = app;
@@ -27,7 +29,9 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
     return { mode: (preset?.mode || 'expense') as Mode, digits: '', cat: preset?.cat || (null as string | null), acct, to, date: preset?.date || today, note: '' };
   });
   const set = (p: Partial<typeof q>) => setQ({ ...q, ...p });
-  const setMode = (m: Mode) => setQ({ ...q, mode: m, cat: m === q.mode ? q.cat : null });
+  const [moreCats, setMoreCats] = useState(false);
+  const [picking, setPicking] = useState<'acct' | 'to' | null>(null);
+  const setMode = (m: Mode) => { setQ({ ...q, mode: m, cat: m === q.mode ? q.cat : null }); setMoreCats(false); };
 
   const amt = Number(q.digits) || 0;
   const a = acctOf(data, q.acct);
@@ -39,6 +43,12 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
   data.txns.forEach((t) => { if (t.cat) usage[t.cat] = (usage[t.cat] || 0) + 1; });
   const byUse = (list: Category[]) => list.slice().sort((x, y) => (usage[y.id] || 0) - (usage[x.id] || 0));
   const cats = q.mode === 'income' ? byUse(data.incomeCats) : byUse(d.activeCats);
+  // Show the 4 most-used categories; the rest open with "More categories".
+  // A chosen category from further down takes the 4th spot so it stays visible when collapsed.
+  const FIRST = 4;
+  const showAll = moreCats;
+  const chosenAt = q.cat ? cats.findIndex((c) => c.id === q.cat) : -1;
+  const shownCats = showAll ? cats : chosenAt >= FIRST ? [...cats.slice(0, FIRST - 1), cats[chosenAt]] : cats.slice(0, FIRST);
 
   // Note suggestions: past notes that match what's typed, most frequent first.
   const typed = q.note.trim().toLowerCase();
@@ -76,24 +86,53 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
     app.closeSheet();
   };
 
-  const acctChips = (sel: string, pick: (id: string) => void, disabled?: string) => (
-    <div className="hscroll" data-drag="1" style={{ gap: 6, margin: '0 -18px', padding: '0 18px' }}>
-      {data.accounts.map((x) => {
-        const on = x.id === sel;
-        const rc = roleColor(x.role);
-        const dis = disabled === x.id;
-        return (
-          <button key={x.id} aria-pressed={on} disabled={dis} onClick={() => pick(x.id)} style={{ flex: 'none', border: `1.5px solid ${on ? rc.c : 'var(--line)'}`, background: on ? rc.soft : 'var(--surface)', color: 'var(--ink)', borderRadius: 12, padding: '7px 12px 7px 8px', minHeight: 48, textAlign: 'left', cursor: dis ? 'default' : 'pointer', opacity: dis ? 0.35 : 1, display: 'flex', alignItems: 'center', gap: 10 }}>
-            <AcctBadge a={x} size={30} radius={9} />
-            <span>
-              <div style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>{x.name}</div>
-              <div style={{ fontSize: 12, color: rc.c, fontWeight: 600, whiteSpace: 'nowrap' }}>{x.role} · {short(Math.max(0, d.bal(x.id)))}</div>
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
+  /** The chosen account as one card; "Change" opens the full list below it. */
+  const acctPicker = (which: 'acct' | 'to', sel: string, pick: (id: string) => void, disabled?: string) => {
+    const cur = acctOf(data, sel);
+    const rc = roleColor(cur.role);
+    const open = picking === which;
+    return (
+      <div>
+        <button aria-expanded={open} onClick={() => setPicking(open ? null : which)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '8px 14px 8px 10px', borderRadius: 14, border: `1.5px solid ${sel ? rc.c : 'var(--line)'}`, background: sel ? rc.soft : 'var(--surface)', color: 'var(--ink)', cursor: 'pointer', textAlign: 'left' }}>
+          {sel ? <AcctBadge a={cur} size={32} radius={10} /> : null}
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span className="ellipsis" style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>{sel ? cur.name : 'Choose an account'}</span>
+            {sel && <span style={{ display: 'block', fontSize: 12, color: rc.c, fontWeight: 600 }}>{cur.role} · {short(Math.max(0, d.bal(sel)))}</span>}
+          </span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 14, color: 'var(--ink2)' }}>
+            {open ? 'Close' : 'Change'}
+            <Icon name="chev-r" size={16} style={{ transform: open ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
+          </span>
+        </button>
+        {open && (
+          <div className="card" role="listbox" aria-label="Accounts" style={{ marginTop: 6, borderRadius: 14, overflow: 'hidden' }}>
+            {data.accounts.map((x, i) => {
+              const on = x.id === sel;
+              const dis = disabled === x.id;
+              const xc = roleColor(x.role);
+              return (
+                <button key={x.id} role="option" aria-selected={on} disabled={dis} onClick={() => { pick(x.id); setPicking(null); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, padding: '8px 12px', border: 0, borderTop: i ? '1px solid var(--line)' : 'none', background: on ? xc.soft : 'none', color: 'var(--ink)', cursor: dis ? 'default' : 'pointer', opacity: dis ? 0.35 : 1, textAlign: 'left' }}>
+                  <AcctBadge a={x} size={30} radius={9} />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span className="ellipsis" style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{x.name}</span>
+                    <span style={{ display: 'block', fontSize: 12, color: xc.c, fontWeight: 600 }}>{x.role} · {short(Math.max(0, d.bal(x.id)))}</span>
+                  </span>
+                  {on && <Icon name="check" size={18} style={{ color: xc.c }} />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Receipt scan from the top of the sheet: a photo, a gallery image, or the sample receipt.
+  const scan = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) app.openSheet({ kind: 'scan', file: f });
+  };
 
   const yd = addDays(today, -1);
   const dates: [string, string][] = [['Today', today], ['Yesterday', yd]];
@@ -109,18 +148,32 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Seg font={14} value={q.mode} onChange={setMode} opts={[{ label: 'Expense', value: 'expense', icon: 'spend' }, { label: 'Income', value: 'income', icon: 'income' }, { label: 'Transfer', value: 'transfer', icon: 'transfer' }]} />
-      <div style={{ position: 'relative' }}>
-        <div aria-live="polite" style={{ textAlign: 'center', fontSize: 42, fontWeight: 700, letterSpacing: '-.03em', color: amt ? 'var(--ink)' : 'var(--ink3)', padding: '2px 0' }}>{fmt(amt)}</div>
-        {!edit && (
-          <button className="btn-soft row-btn" onClick={() => app.openSheet({ kind: 'scan' })} aria-label="Scan a receipt" style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', width: 44, height: 44, borderRadius: 12 }}>
-            <Icon name="scan" />
+      {!edit && (
+        <div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <label className="row-btn" style={scanBtn}>
+              <Icon name="scan" size={18} />
+              Take a photo
+              <input type="file" accept="image/*" capture="environment" onChange={scan} style={{ display: 'none' }} />
+            </label>
+            <label className="row-btn" style={scanBtn}>
+              <Icon name="image" size={18} />
+              From gallery
+              <input type="file" accept="image/*" onChange={scan} style={{ display: 'none' }} />
+            </label>
+          </div>
+          <button className="link" onClick={() => app.openSheet({ kind: 'scan', sample: true })} style={{ display: 'block', margin: '2px auto 0', minHeight: 36, fontSize: 13, textDecoration: 'underline' }}>
+            No picture handy? Try a sample receipt
           </button>
-        )}
+        </div>
+      )}
+      <Seg font={14} value={q.mode} onChange={setMode} opts={[{ label: 'Expense', value: 'expense', icon: 'spend' }, { label: 'Income', value: 'income', icon: 'income' }, { label: 'Transfer', value: 'transfer', icon: 'transfer' }]} />
+      <div>
+        <div aria-live="polite" style={{ textAlign: 'center', fontSize: 42, fontWeight: 700, letterSpacing: '-.03em', color: amt ? 'var(--ink)' : 'var(--ink3)', padding: '2px 0' }}>{fmt(amt)}</div>
       </div>
       {q.mode !== 'transfer' && (
         <div role="radiogroup" aria-label="Category" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-          {cats.map((c) => {
+          {shownCats.map((c) => {
             const on = c.id === q.cat;
             const inc = q.mode === 'income';
             return (
@@ -132,16 +185,22 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
               </button>
             );
           })}
+          {cats.length > FIRST && (
+            <button aria-expanded={showAll} onClick={() => setMoreCats(!showAll)} className="row-btn" style={{ gridColumn: '1 / -1', minHeight: 44, borderRadius: 14, border: '1.5px dashed var(--line)', background: 'none', color: 'var(--ink2)', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+              <Icon name="chev-r" size={16} style={{ transform: showAll ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
+              {showAll ? 'Fewer categories' : `More categories (${cats.length - FIRST})`}
+            </button>
+          )}
         </div>
       )}
       <div>
         <div style={{ fontSize: 12, color: 'var(--ink3)', marginBottom: 6 }}>{q.mode === 'transfer' ? 'From' : q.mode === 'income' ? 'Into account' : 'Paid from'}</div>
-        {acctChips(q.acct, (id) => set({ acct: id, to: id === q.to ? data.accounts.find((x) => x.id !== id)?.id || '' : q.to }))}
+        {acctPicker('acct', q.acct, (id) => set({ acct: id, to: id === q.to ? data.accounts.find((x) => x.id !== id)?.id || '' : q.to }))}
       </div>
       {q.mode === 'transfer' && (
         <div>
           <div style={{ fontSize: 12, color: 'var(--ink3)', marginBottom: 6 }}>To</div>
-          {acctChips(q.to, (id) => set({ to: id }), q.acct)}
+          {acctPicker('to', q.to, (id) => set({ to: id }), q.acct)}
         </div>
       )}
       {q.mode === 'expense' && a.role !== 'Salary' && amt > 0 && (

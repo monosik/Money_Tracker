@@ -7,7 +7,7 @@ export type Screen = 'onboarding' | 'home' | 'txns' | 'reports' | 'accounts' | '
 
 export type Sheet =
   | { kind: 'qa'; edit?: Txn; preset?: QaPreset }
-  | { kind: 'scan' }
+  | { kind: 'scan'; file?: File; sample?: boolean }
   | { kind: 'details'; txn: Txn }
   | { kind: 'acctEdit'; acct: string; del?: boolean }
   | { kind: 'catDelete'; cat: 'expense' | 'income'; id: string }
