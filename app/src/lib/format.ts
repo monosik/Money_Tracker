@@ -15,14 +15,12 @@ export const short = (n: number) =>
 
 export const onlyDigits = (s: string, max = 12) => s.replace(/\D/g, '').slice(0, max);
 
-export const initials = (n: string) =>
-  n
-    .trim()
-    .split(/\s+/)
-    .map((w) => w[0] || '')
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+export const initials = (n: string) => {
+  const words = n.trim().split(/\s+/).filter(Boolean);
+  // A one-word acronym like BCA or BRI gets two letters so similar names stay apart.
+  if (words.length === 1 && /^[A-Z0-9]{2,}$/.test(words[0])) return words[0].slice(0, 2);
+  return words.map((w) => w[0] || '').join('').slice(0, 2).toUpperCase();
+};
 
 export const ordinal = (n: number) => {
   const s = n % 100;

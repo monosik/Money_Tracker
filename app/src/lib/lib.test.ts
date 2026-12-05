@@ -165,6 +165,19 @@ describe('income categories, accounts and older data', () => {
     expect(d.cats[0]).toEqual({ id: 'food', name: 'Food', budget: 100 });
   });
 
+  it('upgrades investment accounts and value updates saved before the Investment type existed', () => {
+    const old = { onboarded: true, cats: [], txns: [
+      { id: 'v', seq: 1, type: 'revalue', amount: 200_000, acct: 'pluang', date: '2026-11-21', note: 'Value update' },
+    ], accounts: [
+      { id: 'pluang', name: 'Pluang', type: 'E-wallet', role: 'Investment', start: 10_063_280, target: null, lastRec: '2026-11-21' },
+      { id: 'bca', name: 'BCA', type: 'Investment', role: 'Salary', start: 0, target: null, lastRec: '2026-11-21' },
+    ] } as any;
+    const d = normalize(old);
+    expect(d.txns[0].type).toBe('value');
+    expect(d.accounts.map((a) => a.type)).toEqual(['Investment', 'Bank']);
+    expect(balanceOf(d, 'pluang')).toBe(10_263_280);
+  });
+
   it('moves entries to Other when a category is deleted, and never deletes Other', () => {
     const d = sample();
     d.txns = [{ id: 't1', seq: 1, type: 'expense', amount: 1, acct: 'bca', cat: 'food', date: '2026-10-01', note: '' }];
@@ -204,9 +217,9 @@ describe('interest and investments', () => {
     d.txns = [
       { id: 'i1', seq: 1, type: 'income', cat: 'in_interest', amount: 25_000, acct: 'may', date: '2026-10-01', note: 'Interest' },
       { id: 'i2', seq: 2, type: 'income', cat: 'in_interest', amount: 20_000, acct: 'may', date: '2026-08-01', note: 'Interest' },
-      { id: 'v1', seq: 3, type: 'revalue', amount: 50_000, acct: 'bibit', date: '2026-09-10', note: 'Value update' },
+      { id: 'v1', seq: 3, type: 'value', amount: 50_000, acct: 'bibit', date: '2026-09-10', note: 'Value update' },
       { id: 'v2', seq: 4, type: 'transfer', amount: 500_000, acct: 'bca', to: 'bibit', date: '2026-10-02', note: 'Top up' },
-      { id: 'v3', seq: 5, type: 'revalue', amount: -30_000, acct: 'bibit', date: '2026-10-12', note: 'Value update' },
+      { id: 'v3', seq: 5, type: 'value', amount: -30_000, acct: 'bibit', date: '2026-10-12', note: 'Value update' },
     ];
     return d;
   }
@@ -234,5 +247,12 @@ describe('interest and investments', () => {
     const d = sample();
     d.recurring = [{ id: 'r1', name: 'Bunga deposito', type: 'income', amount: 40_000, acct: 'may', cat: null, day: 1, paused: false, nextDue: '2026-10-01' }];
     expect(runMaintenance(d, '2026-10-14').txns[0]).toMatchObject({ cat: 'in_interest', amount: 40_000 });
+  });
+});
+
+describe('initials', () => {
+  it('uses two letters for one-word acronyms and first letters otherwise', async () => {
+    const { initials } = await import('./format');
+    expect(['BCA', 'BRI', 'Maybank', 'BCA Salary', 'Real Cash', 'GoPay'].map(initials)).toEqual(['BC', 'BR', 'M', 'BS', 'RC', 'G']);
   });
 });

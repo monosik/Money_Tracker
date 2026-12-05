@@ -44,7 +44,7 @@ export function cycleStats(d: Data, today: string, off: number): CycleStats {
       inc[t.cat || 'in_other'] = (inc[t.cat || 'in_other'] || 0) + t.amount;
       if (isInterest(t)) interest += t.amount;
     }
-    else if (t.type === 'revalue') invGain += t.amount;
+    else if (t.type === 'value') invGain += t.amount;
   }
   const byCat = Object.entries(by)
     .map(([id, a]) => ({ id, a }))

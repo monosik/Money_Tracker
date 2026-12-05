@@ -30,7 +30,7 @@ export function deco(d: Data, t: Txn, viewAcct?: string): TxnView {
     const c = catOf(d, t.cat);
     return { ...r, icon: c, iconBg: catBg(c.id), iconFg: catFg(c.id), title: t.note || catLabel(c.name), sub: catLabel(c.name) + ' · ' + a.name, amtStr: '−' + fmt(t.amount), amtColor: 'var(--expense)', tag: a.role === 'Salary' ? null : { label: a.role, ...roleColor(a.role) } };
   }
-  if (t.type === 'revalue')
+  if (t.type === 'value')
     return { ...r, icon: t.amount < 0 ? 'trend-down' : 'trend-up', iconBg: 'var(--invest-soft)', iconFg: 'var(--invest)', title: t.note || 'Value update', sub: 'Market change · ' + a.name, amtStr: (t.amount < 0 ? '' : '+') + fmt(t.amount), amtColor: t.amount < 0 ? 'var(--expense)' : 'var(--income)' };
   if (t.type === 'income') {
     const c = incomeCatOf(d, t.cat);

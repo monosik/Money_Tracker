@@ -16,40 +16,103 @@ interface ObAcct {
   bal: number;
 }
 
+// Popular names offered as tiles. The app never draws their logos: each tile shows an initials badge.
+const NAME_TILES: Record<AcctType, string[]> = {
+  Bank: ['BCA', 'Mandiri', 'BRI', 'BNI', 'BSI'],
+  'E-wallet': ['GoPay', 'OVO', 'DANA', 'ShopeePay', 'LinkAja'],
+  Investment: ['Bibit', 'Ajaib', 'Stockbit', 'Bareksa', 'Pluang'],
+  Cash: [],
+};
+
+/** New-account form: role first, then the kind of account, then a name tile (or Other), balance and optional target. */
 export function AccountForm({ onAdd, defaultRole, withTarget }: { onAdd: (a: ObAcct & { target: number | null }) => void; defaultRole: Role; withTarget?: boolean }) {
-  const [name, setName] = useState('');
-  const [type, setType] = useState<AcctType>('Bank');
   const [role, setRole] = useState<Role>(defaultRole);
+  const [kind, setKind] = useState<Exclude<AcctType, 'Investment'>>('Bank');
+  const [pick, setPick] = useState<string | null>(null);
+  const [other, setOther] = useState('');
   const [bal, setBal] = useState('');
   const [target, setTarget] = useState('');
+  const type: AcctType = role === 'Investment' ? 'Investment' : kind;
+  const tiles = NAME_TILES[type];
+  const name = type === 'Cash' ? (other.trim() || 'Cash') : pick === 'Other' ? other.trim() : pick || '';
+  const ready = !!name;
+
   const add = () => {
-    const n = name.trim();
-    if (!n) return;
-    onAdd({ id: uid('a'), name: n, type, role, bal: Number(bal) || 0, target: role === 'Savings' && Number(target) ? Number(target) : null });
-    setName('');
+    if (!ready) return;
+    onAdd({ id: uid('a'), name, type, role, bal: Number(bal) || 0, target: role === 'Savings' && Number(target) ? Number(target) : null });
+    setPick(null);
+    setOther('');
     setBal('');
     setTarget('');
     setRole('Savings');
   };
+  const choose = (r: Role) => { setRole(r); setPick(null); setOther(''); };
+  const chooseKind = (k: Exclude<AcctType, 'Investment'>) => { setKind(k); setPick(null); setOther(''); };
+  const label = { fontSize: 12, color: 'var(--ink3)', marginBottom: 6 } as const;
+
   return (
-    <div className="card" style={{ borderRadius: 18, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <input className="text-field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Account name, e.g. BCA Salary" aria-label="Account name" style={{ fontSize: 15 }} />
-      <div style={{ display: 'flex', gap: 6 }}>
-        {(['Bank', 'E-wallet', 'Cash'] as const).map((x) => (
-          <button key={x} onClick={() => setType(x)} style={chipStyle(type === x, { flex: 1, borderRadius: 10, padding: '9px 0', fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 })}><Icon name={typeIcon(x)} size={17} />{x}</button>
-        ))}
+    <div className="card" style={{ borderRadius: 18, padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div>
+        <div style={label}>What is it for?</div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {(['Salary', 'Savings', 'Investment'] as const).map((x) => {
+            const c = roleStyle(role === x, x);
+            return (
+              <button key={x} aria-pressed={role === x} onClick={() => choose(x)} style={{ flex: 1, minWidth: 0, minHeight: 44, border: `1px solid ${c.border}`, background: c.bg, color: c.fg, borderRadius: 10, fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+                <Icon name={roleIcon(x)} size={17} />
+                {x}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <div style={{ display: 'flex', gap: 6 }}>
-        {(['Salary', 'Savings', 'Investment'] as const).map((x) => {
-          const c = roleStyle(role === x, x);
-          return (
-            <button key={x} onClick={() => setRole(x)} style={{ flex: 1, border: `1px solid ${c.border}`, background: c.bg, color: c.fg, borderRadius: 10, padding: '9px 0', fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, whiteSpace: 'nowrap' }}><Icon name={roleIcon(x)} size={17} />{x}</button>
-          );
-        })}
-      </div>
+      {role !== 'Investment' && (
+        <div>
+          <div style={label}>Kind of account</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {(['Bank', 'E-wallet', 'Cash'] as const).map((x) => (
+              <button key={x} aria-pressed={kind === x} onClick={() => chooseKind(x)} style={chipStyle(kind === x, { flex: 1, minHeight: 44, borderRadius: 10, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 })}>
+                <Icon name={typeIcon(x)} size={17} />
+                {x}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {tiles.length > 0 && (
+        <div>
+          <div style={label}>{role === 'Investment' ? 'Investment app' : type === 'Bank' ? 'Bank' : 'E-wallet'}</div>
+          <div role="radiogroup" aria-label="Account name" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+            {[...tiles, 'Other'].map((n) => {
+              const on = pick === n;
+              return (
+                <button key={n} role="radio" aria-checked={on} onClick={() => setPick(n)} style={{ minHeight: 48, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, padding: '6px 6px', borderRadius: 12, border: `1.5px solid ${on ? 'var(--ink)' : 'var(--line)'}`, background: on ? 'var(--surface2)' : 'var(--surface)', color: 'var(--ink)', cursor: 'pointer', textAlign: 'left' }}>
+                  {n === 'Other' ? (
+                    <span className="tile" style={{ width: 26, height: 26, borderRadius: 8, background: 'var(--surface2)', color: 'var(--ink2)' }}><Icon name="plus" size={15} /></span>
+                  ) : (
+                    <AcctBadge a={{ name: n, role }} size={26} radius={8} />
+                  )}
+                  <span className="ellipsis" style={{ fontSize: 13, fontWeight: on ? 700 : 500, minWidth: 0 }}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {(pick === 'Other' || type === 'Cash') && (
+        <input
+          className="text-field"
+          autoFocus={pick === 'Other'}
+          value={other}
+          onChange={(e) => setOther(e.target.value)}
+          placeholder={type === 'Cash' ? 'Name (optional), e.g. Wallet' : role === 'Investment' ? 'App name, e.g. IPOT' : type === 'Bank' ? 'Bank name, e.g. Jago' : 'E-wallet name, e.g. Flip'}
+          aria-label="Account name"
+          style={{ fontSize: 15 }}
+        />
+      )}
       <div className="money-field" style={{ background: 'var(--bg)' }}>
         <span>Rp</span>
-        <input value={dig(bal)} onChange={(e) => setBal(onlyDigits(e.target.value, 13))} inputMode="numeric" placeholder="Starting balance" aria-label="Starting balance" style={{ padding: '12px 6px', fontSize: 15 }} />
+        <input value={dig(bal)} onChange={(e) => setBal(onlyDigits(e.target.value, 13))} inputMode="numeric" placeholder={role === 'Investment' ? 'Current value' : 'Starting balance'} aria-label={role === 'Investment' ? 'Current value' : 'Starting balance'} style={{ padding: '12px 6px', fontSize: 15 }} />
       </div>
       {withTarget && role === 'Savings' && (
         <div className="money-field" style={{ background: 'var(--bg)' }}>
@@ -57,7 +120,10 @@ export function AccountForm({ onAdd, defaultRole, withTarget }: { onAdd: (a: ObA
           <input value={dig(target)} onChange={(e) => setTarget(onlyDigits(e.target.value))} inputMode="numeric" placeholder="Optional" aria-label="Savings target" style={{ padding: '12px 6px', fontSize: 15 }} />
         </div>
       )}
-      <button className="row-btn" onClick={add} style={{ border: '1px dashed var(--ink3)', background: 'none', borderRadius: 12, padding: 11, fontWeight: 600, cursor: 'pointer' }}><Icon name="plus" size={18} />Add account</button>
+      <button className="row-btn" onClick={add} aria-disabled={!ready} style={{ minHeight: 46, border: '1px dashed var(--ink3)', background: 'none', borderRadius: 12, padding: 11, fontWeight: 600, cursor: 'pointer', opacity: ready ? 1 : 0.45 }}>
+        <Icon name="plus" size={18} />
+        {ready ? `Add ${name}` : 'Choose a name'}
+      </button>
     </div>
   );
 }
@@ -153,9 +219,12 @@ export function Onboarding() {
           <div style={{ fontWeight: 600, fontSize: 14 }}>Payday</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 6 }}>
             {Array.from({ length: 28 }, (_, i) => (
-              <button key={i} onClick={() => setPayday(i + 1)} style={chipStyle(payday === i + 1, { height: 38, borderRadius: 10, fontSize: 14 })}>{i + 1}</button>
+              <button key={i} onClick={() => setPayday(i + 1)} style={chipStyle(payday === i + 1, { height: 40, borderRadius: 10, fontSize: 14 })}>{i + 1}</button>
             ))}
           </div>
+          <button className="link" onClick={() => { setPayday(1); setStep(4); }} style={{ alignSelf: 'flex-start', fontSize: 13, textDecoration: 'underline' }}>
+            Paid on a different day each month? Skip, and cycles start on the 1st
+          </button>
           <div style={{ fontWeight: 600, fontSize: 14 }}>Monthly salary</div>
           <div className="money-field" style={{ background: 'var(--surface)' }}>
             <span>Rp</span>

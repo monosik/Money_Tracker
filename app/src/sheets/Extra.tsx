@@ -213,14 +213,16 @@ export function AcctEditSheet({ acct, del: askDelete }: { acct: string; del?: bo
         <div style={{ fontSize: 13, color: 'var(--ink2)', lineHeight: 1.45 }}>Tap the badge on the account page to add your own logo.</div>
       </div>
       <input className="text-field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Account name" />
-      <div style={{ display: 'flex', gap: 6 }}>
-        {(['Bank', 'E-wallet', 'Cash'] as const).map((x) => (
-          <button key={x} onClick={() => setType(x)} style={chipStyle(type === x, { flex: 1, minHeight: 44, borderRadius: 10, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 })}>
-            <Icon name={typeIcon(x)} size={17} />
-            {x}
-          </button>
-        ))}
-      </div>
+      {a.role !== 'Investment' && (
+        <div style={{ display: 'flex', gap: 6 }}>
+          {(['Bank', 'E-wallet', 'Cash'] as const).map((x) => (
+            <button key={x} onClick={() => setType(x)} style={chipStyle(type === x, { flex: 1, minHeight: 44, borderRadius: 10, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 })}>
+              <Icon name={typeIcon(x)} size={17} />
+              {x}
+            </button>
+          ))}
+        </div>
+      )}
       {a.logo && (
         <button className="btn-line row-btn" onClick={() => app.commit((x) => ({ ...x, accounts: x.accounts.map((y) => (y.id === acct ? { ...y, logo: undefined } : y)) }))} style={{ height: 44, borderRadius: 12 }}>
           <Icon name="x" size={16} />

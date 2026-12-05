@@ -14,6 +14,12 @@ export function normalize(raw: Partial<Data>): Data {
   const txns = (Array.isArray(raw.txns) ? raw.txns : []).map((t) =>
     t.type === 'income' && !(t.cat && inIds.has(t.cat)) ? { ...t, cat: (t.source && SOURCE_CAT[t.source]) || OTHER_INCOME } : t,
   );
+  // Value updates used to be stored as type `revalue`.
+  const txns2 = txns.map((t) => ((t.type as string) === 'revalue' ? { ...t, type: 'value' as const } : t));
+  // Investment accounts now carry the type Investment; leaving that role falls back to Bank.
+  const accounts = (Array.isArray(raw.accounts) ? raw.accounts : []).map((a) =>
+    a.role === 'Investment' && a.type !== 'Investment' ? { ...a, type: 'Investment' as const } : a.role !== 'Investment' && a.type === 'Investment' ? { ...a, type: 'Bank' as const } : a,
+  );
   const recurring = (Array.isArray(raw.recurring) ? raw.recurring : []).map((r) =>
     r.type === 'income' && !(r.cat && inIds.has(r.cat)) ? { ...r, cat: incomeCatFor(r.name) } : r,
   );
@@ -25,10 +31,10 @@ export function normalize(raw: Partial<Data>): Data {
     ...raw,
     version: 1,
     onboarded: raw.onboarded ?? (Array.isArray(raw.accounts) && raw.accounts.length > 0),
-    accounts: Array.isArray(raw.accounts) ? raw.accounts : [],
+    accounts,
     cats,
     incomeCats,
-    txns,
+    txns: txns2,
     recurring,
     pending: raw.pending || null,
     sweeps: Array.isArray(raw.sweeps) ? raw.sweeps : [],

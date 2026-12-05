@@ -34,7 +34,7 @@ export function derive(d: Data, today: string) {
   const savInterest = savA.reduce((s, a) => s + interestOf(a.id).cycle, 0);
   /** Market growth of an investment this cycle, and its value when the cycle began. */
   const growthOf = (id: string) => ({
-    gain: cycTx.filter((t) => t.type === 'revalue' && t.acct === id).reduce((s, t) => s + t.amount, 0),
+    gain: cycTx.filter((t) => t.type === 'value' && t.acct === id).reduce((s, t) => s + t.amount, 0),
     startValue: balanceOf(d, id, addDays(cyc.s, -1)),
   });
   const invGain = invA.reduce((s, a) => s + growthOf(a.id).gain, 0);

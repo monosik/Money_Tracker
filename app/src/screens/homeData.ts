@@ -52,7 +52,9 @@ export function homeData(app: App) {
       }
     : null;
 
+  // Investment values are updated by hand, so they're left out of the 14-day reminder.
   const stale = data.accounts
+    .filter((a) => a.role !== 'Investment')
     .map((a) => ({ a, days: dayDiff(a.lastRec || today, today) }))
     .filter((x) => x.days >= 14)
     .sort((x, y) => y.days - x.days)[0];

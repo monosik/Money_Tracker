@@ -12,8 +12,8 @@
   --salary-soft: oklch(0.935 0.035 158);
   --savings: oklch(0.5 0.105 72);
   --savings-soft: oklch(0.945 0.05 85);
-  --invest: oklch(0.46 0.1 330);
-  --invest-soft: oklch(0.94 0.03 330);
+  --invest: oklch(0.47 0.13 300);
+  --invest-soft: oklch(0.94 0.03 300);
   --income: oklch(0.48 0.12 128);
   --income-soft: oklch(0.94 0.045 128);
   --expense: oklch(0.52 0.15 30);
@@ -39,8 +39,8 @@
   --salary-soft: oklch(0.31 0.05 158);
   --savings: oklch(0.8 0.11 82);
   --savings-soft: oklch(0.32 0.055 80);
-  --invest: oklch(0.78 0.1 330);
-  --invest-soft: oklch(0.31 0.05 330);
+  --invest: oklch(0.78 0.11 300);
+  --invest-soft: oklch(0.31 0.06 300);
   --income: oklch(0.79 0.13 128);
   --income-soft: oklch(0.31 0.05 128);
   --expense: oklch(0.75 0.13 30);

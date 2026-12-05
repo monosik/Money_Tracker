@@ -1,7 +1,8 @@
 export type Role = 'Salary' | 'Savings' | 'Investment';
-export type AcctType = 'Bank' | 'E-wallet' | 'Cash';
-/** `adjust` = untracked difference found by reconciling; `revalue` = market gain/loss on an investment. */
-export type TxnType = 'expense' | 'income' | 'transfer' | 'adjust' | 'revalue';
+/** Investment accounts have the type Investment; the others are Bank, E-wallet or Cash. */
+export type AcctType = 'Bank' | 'E-wallet' | 'Cash' | 'Investment';
+/** `adjust` = untracked difference found by reconciling; `value` = market gain/loss on an investment. */
+export type TxnType = 'expense' | 'income' | 'transfer' | 'adjust' | 'value';
 export type ThemePref = 'system' | 'light' | 'dark';
 
 export interface Account {
@@ -161,7 +162,7 @@ export function netOf(id: string, txns: Txn[], upTo?: string) {
   for (const t of txns) {
     if (upTo && t.date > upTo) continue;
     if (t.type === 'expense' && t.acct === id) s -= t.amount;
-    else if ((t.type === 'income' || t.type === 'adjust' || t.type === 'revalue') && t.acct === id) s += t.amount;
+    else if ((t.type === 'income' || t.type === 'adjust' || t.type === 'value') && t.acct === id) s += t.amount;
     else if (t.type === 'transfer') {
       if (t.acct === id) s -= t.amount;
       if (t.to === id) s += t.amount;

@@ -75,14 +75,14 @@ function Reconcile({ acct }: { acct: string }) {
   const real = Number(digits) || 0;
   const diff = real - app_;
   const markChecked = (x: typeof data) => x.accounts.map((y) => (y.id === acct ? { ...y, lastRec: today } : y));
-  const addTxn = (t: { type: 'adjust' | 'revalue' | 'income'; note: string; cat?: string }, msg: string) => {
+  const addTxn = (t: { type: 'adjust' | 'value' | 'income'; note: string; cat?: string }, msg: string) => {
     app.commit((x) => ({ ...x, txns: x.txns.concat([{ id: 'n' + x.seq, seq: x.seq, amount: diff, acct, date: today, ...t }]), seq: x.seq + 1, accounts: markChecked(x) }), msg);
     app.closeSheet();
   };
 
   const record = () => addTxn({ type: 'adjust', note: 'Untracked' }, `Recorded ${fmt(Math.abs(diff))} as Untracked`);
   const recordInterest = () => addTxn({ type: 'income', cat: INTEREST, note: 'Interest' }, `Recorded ${fmt(diff)} interest`);
-  const recordValue = () => addTxn({ type: 'revalue', note: 'Value update' }, `${a.name} ${diff > 0 ? 'grew' : 'fell'} ${fmt(Math.abs(diff))}`);
+  const recordValue = () => addTxn({ type: 'value', note: 'Value update' }, `${a.name} ${diff > 0 ? 'grew' : 'fell'} ${fmt(Math.abs(diff))}`);
   const find = () => app.go('txns', { filters: { type: 'all', acct, cat: 'all', off: 0, q: '' } });
   const markOk = () => {
     app.commit((x) => ({ ...x, accounts: markChecked(x) }));

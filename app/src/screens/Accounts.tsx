@@ -131,11 +131,11 @@ export function AccountDetail() {
   const isInv = da.role === 'Investment';
   const rc = roleColor(da.role);
   const interest = d.interestOf(da.id);
-  const allGain = data.txns.filter((t) => t.type === 'revalue' && t.acct === da.id).reduce((s, t) => s + t.amount, 0);
+  const allGain = data.txns.filter((t) => t.type === 'value' && t.acct === da.id).reduce((s, t) => s + t.amount, 0);
   const history = isInv
     ? Array.from({ length: 6 }, (_, i) => {
         const c = cycleFor(today, data.settings.payday, -i);
-        const gain = data.txns.filter((t) => t.type === 'revalue' && t.acct === da.id && t.date >= c.s && t.date <= c.e).reduce((s, t) => s + t.amount, 0);
+        const gain = data.txns.filter((t) => t.type === 'value' && t.acct === da.id && t.date >= c.s && t.date <= c.e).reduce((s, t) => s + t.amount, 0);
         const start = balanceOf(data, da.id, addDays(c.s, -1));
         return { label: c.label, value: balanceOf(data, da.id, c.e), ch: changeLabel(gain, start, fmt), gain };
       })
@@ -151,6 +151,8 @@ export function AccountDetail() {
   const usedCats = new Set(mine.map((t) => t.cat).filter(Boolean));
   const lr = dayDiff(da.lastRec || today, today);
   const salaryCount = data.accounts.filter((a) => a.role === 'Salary').length;
+  // Opens Quick Add with this account preselected; for an investment, a transfer into it (a contribution).
+  const addTxn = () => app.openSheet({ kind: 'qa', preset: isInv ? { mode: 'transfer', to: da.id } : { mode: 'expense', acct: da.id } });
   const roleOpts: { label: string; value: Role; icon: IconName }[] = [
     { label: 'Salary', value: 'Salary', icon: 'briefcase' },
     { label: 'Savings', value: 'Savings', icon: 'piggy' },
@@ -160,7 +162,9 @@ export function AccountDetail() {
     if (role === da.role) return;
     if (da.role === 'Salary' && salaryCount <= 1) return app.toast('Keep at least one Salary account. Add another one first.');
     app.commit((x) => {
-      const accounts = x.accounts.map((a) => (a.id === da.id ? { ...a, role } : a));
+      // Investment accounts carry the Investment type; leaving that role makes it a Bank account.
+      const type = role === 'Investment' ? ('Investment' as const) : da.type === 'Investment' ? ('Bank' as const) : da.type;
+      const accounts = x.accounts.map((a) => (a.id === da.id ? { ...a, role, type } : a));
       // The leftover sweep must point at a Savings account.
       const defSav = x.settings.defSav === da.id && role !== 'Savings' ? accounts.find((a) => a.role === 'Savings')?.id || null : x.settings.defSav;
       return { ...x, accounts, settings: { ...x.settings, defSav } };
@@ -236,7 +240,11 @@ export function AccountDetail() {
           <span style={{ fontSize: 13, color: 'var(--ink3)', lineHeight: 1.4 }}>Last {isInv ? 'updated' : 'reconciled'} {lr === 0 ? 'today' : lr === 1 ? 'yesterday' : lr + ' days ago'}</span>
           <button className="btn-ink" onClick={() => app.openSheet({ kind: 'recon', acct: da.id })} style={{ flex: 'none', borderRadius: 12, height: 46, padding: '0 18px', display: 'flex', alignItems: 'center', gap: 8 }}><Icon name={isInv ? 'trend-up' : 'scale'} size={18} />{isInv ? 'Update value' : 'Reconcile'}</button>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+        <button className="btn-soft row-btn" onClick={addTxn} style={{ width: '100%', height: 46, borderRadius: 12, marginTop: 14 }}>
+          <Icon name="plus" size={17} />
+          {isInv ? 'Add money to ' + da.name : 'Add transaction'}
+        </button>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
           <button className="btn-line row-btn" onClick={() => app.openSheet({ kind: 'acctEdit', acct: da.id })} style={{ height: 46, borderRadius: 12 }}><Icon name="pencil" size={17} />Edit</button>
           <button className="btn-line row-btn" onClick={() => app.openSheet({ kind: 'acctEdit', acct: da.id, del: true })} style={{ height: 46, borderRadius: 12, color: 'var(--expense)' }}><Icon name="trash" size={17} />Delete</button>
         </div>

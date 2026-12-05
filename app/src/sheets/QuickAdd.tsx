@@ -6,11 +6,13 @@ import { acctOf, catBg, catFg, catOf, incomeCatOf, latestAcct, type Category, ty
 import { AcctBadge, CatGlyph, catLabel, chip, roleColor, roleIcon, Seg } from '../components/ui';
 import { Icon, isIconName } from '../components/Icon';
 
-type Mode = Exclude<TxnType, 'adjust' | 'revalue'>;
+type Mode = Exclude<TxnType, 'adjust' | 'value'>;
 export interface QaPreset {
-  mode: 'expense' | 'income';
+  mode: 'expense' | 'income' | 'transfer';
   cat?: string;
   acct?: string;
+  /** Transfer destination, e.g. money put into an investment account. */
+  to?: string;
   date?: string;
 }
 
@@ -24,8 +26,9 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
     if (edit) return { mode: edit.type as Mode, digits: String(edit.amount), cat: edit.cat || null, acct: edit.acct, to: edit.to || data.settings.defSav || '', date: edit.date, note: edit.note || '' };
     // A new entry starts from the account of the most recent transaction.
     const def = latestAcct(data) || (data.accounts.find((a) => a.role === 'Salary') || data.accounts[0])?.id || '';
-    const acct = preset?.acct || def;
-    const to = (data.settings.defSav && data.settings.defSav !== acct ? data.settings.defSav : data.accounts.find((a) => a.id !== acct)?.id) || '';
+    let acct = preset?.acct || def;
+    if (preset?.to && acct === preset.to) acct = (data.accounts.find((a) => a.role === 'Salary' && a.id !== preset.to) || data.accounts.find((a) => a.id !== preset.to))?.id || '';
+    const to = preset?.to || (data.settings.defSav && data.settings.defSav !== acct ? data.settings.defSav : data.accounts.find((a) => a.id !== acct)?.id) || '';
     return { mode: (preset?.mode || 'expense') as Mode, digits: '', cat: preset?.cat || (null as string | null), acct, to, date: preset?.date || today, note: '' };
   });
   const set = (p: Partial<typeof q>) => setQ({ ...q, ...p });
@@ -203,10 +206,10 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
           {acctPicker('to', q.to, (id) => set({ to: id }), q.acct)}
         </div>
       )}
-      {q.mode === 'expense' && a.role !== 'Salary' && amt > 0 && (
+      {q.mode === 'expense' && a.role === 'Savings' && amt > 0 && (
         <div style={{ background: roleColor(a.role).soft, borderRadius: 12, padding: '10px 12px', fontSize: 13, lineHeight: 1.4, display: 'flex', gap: 10 }}>
           <Icon name={roleIcon(a.role)} style={{ color: roleColor(a.role).c }} />
-          <span>This will reduce your {a.role === 'Investment' ? 'investments' : 'savings'}: <b>{a.name} {fmt(ab)} → {fmt(ab - amt)}</b></span>
+          <span>This will reduce your savings: <b>{a.name} {fmt(ab)} → {fmt(ab - amt)}</b></span>
         </div>
       )}
       {q.mode !== 'income' && amt > 0 && amt > ab && (

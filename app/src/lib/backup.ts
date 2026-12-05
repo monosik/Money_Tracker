@@ -13,7 +13,7 @@ export function download(name: string, body: BlobPart, type: string) {
   setTimeout(() => URL.revokeObjectURL(u), 1000);
 }
 
-const TYPE_LABEL: Record<Txn['type'], string> = { expense: 'Expense', income: 'Income', transfer: 'Transfer', adjust: 'Untracked', revalue: 'Value change' };
+const TYPE_LABEL: Record<Txn['type'], string> = { expense: 'Expense', income: 'Income', transfer: 'Transfer', adjust: 'Untracked', value: 'Value' };
 
 /** One row per transaction, newest first, as people read it in a spreadsheet. */
 function txnRows(d: Data) {

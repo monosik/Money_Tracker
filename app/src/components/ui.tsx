@@ -22,7 +22,7 @@ export const roleColor = (role: Role) =>
       : { c: 'var(--salary)', soft: 'var(--salary-soft)' };
 
 export const roleIcon = (role: Role): IconName => (role === 'Savings' ? 'piggy' : role === 'Investment' ? 'invest' : 'briefcase');
-export const typeIcon = (t: AcctType): IconName => (t === 'E-wallet' ? 'wallet' : t === 'Cash' ? 'banknote' : 'bank');
+export const typeIcon = (t: AcctType): IconName => (t === 'Investment' ? 'invest' : t === 'E-wallet' ? 'wallet' : t === 'Cash' ? 'banknote' : 'bank');
 /** Investment accounts use the investment icon; others show what kind of account they are. */
 export const acctIcon = (a: { role: Role; type: AcctType }): IconName => (a.role === 'Investment' ? 'invest' : typeIcon(a.type));
 

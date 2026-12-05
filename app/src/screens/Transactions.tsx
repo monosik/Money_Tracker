@@ -13,7 +13,7 @@ const TYPES = [
   { label: 'Income', value: 'income' },
   { label: 'Transfers', value: 'transfer' },
   { label: 'Interest', value: 'interest' },
-  { label: 'Value updates', value: 'revalue' },
+  { label: 'Value updates', value: 'value' },
   { label: 'Untracked', value: 'adjust' },
 ];
 
@@ -171,7 +171,7 @@ export function Transactions() {
               {g.items.map((t, i) => {
                 const v = deco(data, t);
                 const untracked = t.type === 'adjust';
-                const canEdit = t.type !== 'revalue';
+                const canEdit = t.type !== 'value';
                 const on = swiped === t.id;
                 const actionStyle = { width: 74, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 13 } as const;
                 return (
