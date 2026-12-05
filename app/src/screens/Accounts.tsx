@@ -213,7 +213,7 @@ export function AccountDetail() {
               <span style={{ fontSize: 14 }}>Target Rp</span>
               <input value={dig(targetDraft)} onChange={(e) => setTargetDraft(onlyDigits(e.target.value))} inputMode="numeric" placeholder="20.000.000" aria-label="Savings target" style={{ padding: '10px 6px' }} />
             </div>
-            <button className="btn" onClick={saveTarget} style={{ borderRadius: 12, padding: '0 14px', background: 'var(--savings)', color: 'var(--on-accent)' }}>Set target</button>
+            <button className="btn" onClick={saveTarget} style={{ flex: 'none', minHeight: 44, whiteSpace: 'nowrap', borderRadius: 12, padding: '0 14px', background: 'var(--savings)', color: 'var(--on-accent)' }}>Set target</button>
           </div>
         )}
         {sp > 0 && <div style={{ marginTop: 12, fontSize: 14, color: 'var(--expense)' }}>−{fmt(sp)} spent from savings this cycle</div>}

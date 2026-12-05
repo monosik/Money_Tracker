@@ -83,7 +83,7 @@ export function Home() {
                 <span>Rp</span>
                 <input value={dig(draft)} onChange={(e) => setDraft(onlyDigits(e.target.value))} inputMode="numeric" aria-label="Sweep amount" style={{ padding: '10px 6px', fontSize: 15 }} />
               </div>
-              <button className="btn-ink" onClick={() => { const a = Number(draft); if (a) { h.pending!.setAmount(a); setEditing(false); } }} style={{ borderRadius: 12, padding: '0 16px' }}>Update</button>
+              <button className="btn-ink" onClick={() => { const a = Number(draft); if (a) { h.pending!.setAmount(a); setEditing(false); } }} style={{ flex: 'none', minHeight: 44, whiteSpace: 'nowrap', borderRadius: 12, padding: '0 16px' }}>Update</button>
             </div>
           )}
           <div style={{ display: 'flex', gap: 8 }}>
