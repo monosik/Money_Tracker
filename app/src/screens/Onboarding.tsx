@@ -24,8 +24,16 @@ const NAME_TILES: Record<AcctType, string[]> = {
   Cash: [],
 };
 
+// Fuller lists, offered as browser suggestions when the user picks Other.
+const NAME_SUGGEST: Record<AcctType, string[]> = {
+  Bank: ['BCA', 'Mandiri', 'BRI', 'BNI', 'BSI', 'CIMB Niaga', 'Permata', 'Danamon', 'BTN', 'Maybank', 'OCBC', 'Panin', 'Mega', 'Bank DKI', 'BJB', 'Jago', 'SeaBank', 'blu by BCA Digital', 'Jenius', 'Allo Bank', 'Neo Bank', 'Line Bank', 'Superbank', 'Krom', 'UOB', 'HSBC', 'DBS', 'Citibank'],
+  'E-wallet': ['GoPay', 'OVO', 'DANA', 'ShopeePay', 'LinkAja', 'Flip', 'iSaku', 'Sakuku', 'DOKU', 'AstraPay', 'Jenius Pay', 'Blu Pay', 'OCTO Pay', 'Kredivo'],
+  Investment: ['Bibit', 'Ajaib', 'Stockbit', 'Bareksa', 'Pluang', 'IPOT', 'Mirae Asset', 'MOST', 'BIONS', 'Makmur', 'Tanamduit', 'Nanovest', 'Indodax', 'Pintu', 'Tokocrypto', 'Reku', 'Tring', 'Treasury', 'Tamasia'],
+  Cash: [],
+};
+
 /** New-account form: role first, then the kind of account, then a name tile (or Other), balance and optional target. */
-export function AccountForm({ onAdd, defaultRole, withTarget }: { onAdd: (a: ObAcct & { target: number | null }) => void; defaultRole: Role; withTarget?: boolean }) {
+export function AccountForm({ onAdd, defaultRole, withTarget, compact }: { onAdd: (a: ObAcct & { target: number | null }) => void; defaultRole: Role; withTarget?: boolean; compact?: boolean }) {
   const [role, setRole] = useState<Role>(defaultRole);
   const [kind, setKind] = useState<Exclude<AcctType, 'Investment'>>('Bank');
   const [pick, setPick] = useState<string | null>(null);
@@ -33,7 +41,8 @@ export function AccountForm({ onAdd, defaultRole, withTarget }: { onAdd: (a: ObA
   const [bal, setBal] = useState('');
   const [target, setTarget] = useState('');
   const type: AcctType = role === 'Investment' ? 'Investment' : kind;
-  const tiles = NAME_TILES[type];
+  const tiles = NAME_TILES[type].slice(0, compact ? 3 : 5);
+  const listId = 'acct-names-' + type.replace(/\W/g, '');
   const name = type === 'Cash' ? (other.trim() || 'Cash') : pick === 'Other' ? other.trim() : pick || '';
   const ready = !!name;
 
@@ -107,8 +116,15 @@ export function AccountForm({ onAdd, defaultRole, withTarget }: { onAdd: (a: ObA
           onChange={(e) => setOther(e.target.value)}
           placeholder={type === 'Cash' ? 'Name (optional), e.g. Wallet' : role === 'Investment' ? 'App name, e.g. IPOT' : type === 'Bank' ? 'Bank name, e.g. Jago' : 'E-wallet name, e.g. Flip'}
           aria-label="Account name"
+          list={type === 'Cash' ? undefined : listId}
+          autoComplete="off"
           style={{ fontSize: 15 }}
         />
+      )}
+      {pick === 'Other' && (
+        <datalist id={listId}>
+          {NAME_SUGGEST[type].filter((n) => !tiles.includes(n)).map((n) => <option key={n} value={n} />)}
+        </datalist>
       )}
       <div className="money-field" style={{ background: 'var(--bg)' }}>
         <span>Rp</span>
@@ -151,7 +167,7 @@ export function Onboarding() {
       onboarded: true,
       accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, role: a.role, start: a.bal, target: null, lastRec: today })),
       // The monthly salary becomes a recurring income rule on payday.
-      recurring: pay ? [{ id: uid('r'), name: 'Salary', type: 'income', amount: pay, acct: sal.id, cat: null, day: payday, paused: false, nextDue: firstDueAfter(today, payday) }] : [],
+      recurring: pay ? [{ id: uid('r'), name: 'Salary', type: 'income', amount: pay, acct: sal.id, cat: null, freq: 'monthly', day: payday, paused: false, nextDue: firstDueAfter(today, payday) }] : [],
       settings: { ...base.settings, payday, salary: pay, defSav: defSav || sav[0]?.id || null, reminder: rem, lastCycleStart: cycleFor(today, payday).s },
     };
     app.commit(() => next);
@@ -180,14 +196,20 @@ export function Onboarding() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18, flex: 1 }}>
           <h1 style={{ fontSize: 32, lineHeight: 1.1, margin: 0, fontWeight: 700, letterSpacing: '-.02em', textWrap: 'pretty' } as React.CSSProperties}>Track your salary and your savings, separately.</h1>
           <p style={{ margin: 0, color: 'var(--ink2)', fontSize: 16, lineHeight: 1.5 }}>See what's left of this month's pay, and know exactly how much savings you have after spending from it.</p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
-            <div className="card" style={{ borderRadius: 18, padding: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600, marginBottom: 8 }}><span className="tile" style={{ width: 32, height: 32, borderRadius: 10, background: 'var(--salary-soft)', color: 'var(--salary)' }}><Icon name="lock" size={18} /></span>Your data stays on this device</div>
-              <div style={{ color: 'var(--ink2)', fontSize: 14, lineHeight: 1.45 }}>No login, no cloud. Everything is stored in this browser only.</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 14 }}>
+            <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+              <span className="tile" style={{ width: 36, height: 36, borderRadius: 11, background: 'var(--salary-soft)', color: 'var(--salary)' }}><Icon name="lock" size={19} /></span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, marginBottom: 3 }}>Your data stays on this device</div>
+                <div style={{ color: 'var(--ink2)', fontSize: 14, lineHeight: 1.45 }}>No login, no cloud. Everything is stored in this browser only.</div>
+              </div>
             </div>
-            <div style={{ background: 'var(--warn-soft)', border: '1px solid var(--line)', borderRadius: 18, padding: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600, marginBottom: 8 }}><span className="tile" style={{ width: 32, height: 32, borderRadius: 10, background: 'var(--surface)', color: 'var(--warn-ink)' }}><Icon name="save" size={18} /></span>Back up regularly</div>
-              <div style={{ color: 'var(--ink2)', fontSize: 14, lineHeight: 1.45 }}>If you clear browser data, anything without a backup is gone. Export a backup file from Settings at least once a month.</div>
+            <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+              <span className="tile" style={{ width: 36, height: 36, borderRadius: 11, background: 'var(--warn-soft)', color: 'var(--warn-ink)' }}><Icon name="save" size={19} /></span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, marginBottom: 3 }}>Back up regularly</div>
+                <div style={{ color: 'var(--ink2)', fontSize: 14, lineHeight: 1.45 }}>If you clear browser data, anything without a backup is gone. Export a backup file from Settings at least once a month.</div>
+              </div>
             </div>
           </div>
         </div>
@@ -207,7 +229,7 @@ export function Onboarding() {
               </div>
             );
           })}
-          <AccountForm key={hasSal ? 'more' : 'first'} defaultRole={hasSal ? 'Savings' : 'Salary'} onAdd={(a) => setAccounts(accounts.concat([a]))} />
+          <AccountForm compact key={hasSal ? 'more' : 'first'} defaultRole={hasSal ? 'Savings' : 'Salary'} onAdd={(a) => setAccounts(accounts.concat([a]))} />
           {!hasSal && <div style={{ fontSize: 13, color: 'var(--ink2)' }}>Add at least one Salary account to continue.</div>}
         </div>
       )}

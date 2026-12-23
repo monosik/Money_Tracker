@@ -8,7 +8,6 @@ import { msUntil, notifState, showReminder } from './lib/notify';
 import { getData, setData, useData } from './lib/store';
 import { AccountDetail, Accounts } from './screens/Accounts';
 import { Budgets } from './screens/Budgets';
-import { DesktopHome } from './screens/DesktopHome';
 import { Home } from './screens/Home';
 import { Onboarding } from './screens/Onboarding';
 import { Recurring } from './screens/Recurring';
@@ -184,7 +183,7 @@ export function App() {
   const body = (
     <>
       {screen === 'onboarding' && <Onboarding />}
-      {screen === 'home' && (isDesktop ? <DesktopHome /> : <Home />)}
+      {screen === 'home' && <Home />}
       {screen === 'txns' && <Transactions />}
       {screen === 'reports' && <Reports />}
       {screen === 'accounts' && <Accounts />}
@@ -238,8 +237,8 @@ export function App() {
               Last backup: {lastBackupInfo(data.settings.lastBackup, today, data.txns.length > 0).text}
             </div>
           </nav>
-          <main className="desk-main">{screen === 'home' ? body : <div className="desk-col">{body}</div>}</main>
-          {screen !== 'home' && !sheet && <div className="desk-fab">{fab}</div>}
+          <main className="desk-main"><div className="desk-col">{body}</div></main>
+          {!sheet && <div className="desk-fab">{fab}</div>}
         </div>
         {toastEl}
         <SheetHost />

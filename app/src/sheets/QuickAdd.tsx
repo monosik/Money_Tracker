@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { useApp } from '../ctx';
 import { addDays } from '../lib/dates';
 import { dig, fmt, onlyDigits, short } from '../lib/format';
+import { evaluate, formatExpr, hasOp, pressKey } from '../lib/calc';
 import { acctOf, OTHER_EXPENSE, catBg, catFg, catOf, incomeCatOf, latestAcct, type Category, type Txn, type TxnType } from '../lib/model';
 import { AcctBadge, CatGlyph, catLabel, chip, roleColor, roleIcon, Seg } from '../components/ui';
 import { Icon, isIconName } from '../components/Icon';
@@ -15,6 +16,8 @@ export interface QaPreset {
   to?: string;
   date?: string;
 }
+
+const KEY_LABEL: Record<string, string> = { '⌫': 'Delete last digit', '+': 'Plus', '−': 'Minus', '×': 'Times', '÷': 'Divide', '=': 'Equals, use the total' };
 
 const scanBtn = { height: 46, borderRadius: 14, border: '1.5px dashed var(--line)', background: 'none', color: 'var(--ink)', fontSize: 14, fontWeight: 600, cursor: 'pointer' } as const;
 
@@ -37,12 +40,16 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
   const [feeDigits, setFeeDigits] = useState('');
   const setMode = (m: Mode) => { setQ({ ...q, mode: m, cat: m === q.mode ? q.cat : null }); setMoreCats(false); };
 
-  const amt = Number(q.digits) || 0;
+  // q.digits holds the keypad expression, e.g. "45000+12500"; the amount is its result.
+  const result = evaluate(q.digits);
+  // Negative totals become Rp0; Save uses the result without pressing =.
+  const amt = Math.max(0, result ?? 0);
+  const calc = hasOp(q.digits);
   // Transfer admin fee: only when adding a transfer; saved as a separate expense on the From account.
   const fee = q.mode === 'transfer' && !edit ? Number(feeDigits) || 0 : 0;
   const a = acctOf(data, q.acct);
   const ab = d.bal(q.acct);
-  const valid = !!amt && (q.mode === 'transfer' ? !!q.to && q.to !== q.acct : !!q.cat);
+  const valid = amt > 0 && (q.mode === 'transfer' ? !!q.to && q.to !== q.acct : !!q.cat);
 
   // Most-used categories first.
   const usage: Record<string, number> = {};
@@ -159,12 +166,9 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
   const otherDay = q.date !== today && q.date !== yd;
   const oc = chip(otherDay);
 
-  const pressKey = (k: string) => {
-    let dg = q.digits;
-    if (k === '⌫') dg = dg.slice(0, -1);
-    else dg = (dg + k).replace(/^0+/, '').slice(0, 12);
-    set({ digits: dg });
-  };
+  const press = (k: string) => set({ digits: pressKey(q.digits, k) });
+  // "=" folds the sum into a single number so you can keep going from the total.
+  const equals = () => result != null && set({ digits: amt ? String(amt) : '' });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -190,6 +194,11 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
       <Seg font={14} value={q.mode} onChange={setMode} opts={[{ label: 'Expense', value: 'expense', icon: 'spend' }, { label: 'Income', value: 'income', icon: 'income' }, { label: 'Transfer', value: 'transfer', icon: 'transfer' }]} />
       <div>
         <div aria-live="polite" style={{ textAlign: 'center', fontSize: 42, fontWeight: 700, letterSpacing: '-.03em', color: amt ? 'var(--ink)' : 'var(--ink3)', padding: '2px 0' }}>{fmt(amt)}</div>
+        {calc && (
+          <div className="ellipsis" style={{ textAlign: 'center', fontSize: 14, color: result == null ? 'var(--expense)' : 'var(--ink2)' }}>
+            {formatExpr(q.digits)} {result == null ? "· can't divide by zero" : '= ' + fmt(amt)}
+          </div>
+        )}
       </div>
       {q.mode !== 'transfer' && (
         <div role="radiogroup" aria-label="Category" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
@@ -273,9 +282,18 @@ export function QuickAdd({ edit, preset }: { edit?: Txn; preset?: QaPreset }) {
           </div>
         )}
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }} aria-label="Calculator">
+        {['÷', '×', '−', '+', '='].map((k) => (
+          <button key={k} aria-label={KEY_LABEL[k]} onClick={() => (k === '=' ? equals() : press(k))} style={{ height: 44, border: 0, borderRadius: 12, background: k === '=' ? 'var(--salary)' : 'var(--salary-soft)', color: k === '=' ? 'var(--on-accent)' : 'var(--salary)', fontSize: 22, fontWeight: 600, cursor: 'pointer' }}>
+            {k}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6, marginTop: -6 }}>
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', '⌫'].map((k) => (
-          <button key={k} aria-label={k === '⌫' ? 'Delete last digit' : k} onClick={() => pressKey(k)} style={{ height: 50, border: 0, borderRadius: 14, background: 'var(--surface2)', fontSize: 22, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{k === '⌫' ? <Icon name="backspace" size={26} /> : k}</button>
+          <button key={k} aria-label={KEY_LABEL[k] || k} onClick={() => press(k)} style={{ height: 50, border: 0, borderRadius: 14, background: 'var(--surface2)', fontSize: 22, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {k === '⌫' ? <Icon name="backspace" size={26} /> : k}
+          </button>
         ))}
       </div>
       <button className="btn-ink" onClick={save} aria-disabled={!valid} style={{ height: 56, borderRadius: 18, fontWeight: 700, fontSize: 17, opacity: valid ? 1 : 0.4 }}>

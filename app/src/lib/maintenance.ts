@@ -1,4 +1,4 @@
-import { cycleFor, nextMonthDue } from './dates';
+import { cycleFor, nextDue } from './dates';
 import { balanceOf, incomeCatFor, primarySalary, type Data, type Txn } from './model';
 
 /**
@@ -19,7 +19,7 @@ export function runMaintenance(d: Data, today: string): Data {
     changed = true;
     let due = r.nextDue;
     while (due <= today) {
-      if (!r.paused) {
+      if (!r.paused && (r.type !== 'transfer' || (r.to && r.to !== r.acct))) {
         added.push({
           id: 'n' + seq,
           seq: seq++,
@@ -30,10 +30,10 @@ export function runMaintenance(d: Data, today: string): Data {
           note: r.name,
           auto: true,
           ruleId: r.id,
-          cat: r.cat || (r.type === 'expense' ? 'other' : incomeCatFor(r.name)),
+          ...(r.type === 'transfer' ? { to: r.to } : { cat: r.cat || (r.type === 'expense' ? 'other' : incomeCatFor(r.name)) }),
         });
       }
-      due = nextMonthDue(due, r.day);
+      due = nextDue(due, r.freq || 'monthly', r.day);
     }
     return { ...r, nextDue: due };
   });

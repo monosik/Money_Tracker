@@ -256,3 +256,48 @@ describe('initials', () => {
     expect(['BCA', 'BRI', 'Maybank', 'BCA Salary', 'Real Cash', 'GoPay'].map(initials)).toEqual(['BC', 'BR', 'M', 'BS', 'RC', 'G']);
   });
 });
+
+describe('daily and weekly recurring rules', () => {
+  it('finds the first and next occurrence for each frequency', async () => {
+    const { firstDue, nextDue } = await import('./dates');
+    // 2026-10-14 is a Wednesday.
+    expect(firstDue('2026-10-14', 'daily', 1)).toBe('2026-10-15');
+    expect(firstDue('2026-10-14', 'weekly', 5)).toBe('2026-10-16'); // Friday
+    expect(firstDue('2026-10-14', 'weekly', 3)).toBe('2026-10-21'); // Wednesday: next week, not today
+    expect(firstDue('2026-10-14', 'monthly', 10)).toBe('2026-11-10');
+    expect(nextDue('2026-10-31', 'daily', 1)).toBe('2026-11-01');
+    expect(nextDue('2026-10-30', 'weekly', 5)).toBe('2026-11-06');
+  });
+
+  it('logs every missed day of a daily rule, and counts every remaining one as upcoming', () => {
+    const d = sample();
+    d.recurring = [{ id: 'r', name: 'Parking', type: 'expense', amount: 5_000, acct: 'bca', cat: 'transport', freq: 'daily', day: 1, paused: false, nextDue: '2026-10-11' }];
+    const n = runMaintenance(d, '2026-10-14');
+    expect(n.txns.map((t) => t.date)).toEqual(['2026-10-11', '2026-10-12', '2026-10-13', '2026-10-14']);
+    expect(n.recurring[0].nextDue).toBe('2026-10-15');
+    // Oct 15 – Oct 24 is 10 more days in this cycle.
+    expect(derive(n, '2026-10-14').upSum).toBe(50_000);
+  });
+
+  it('treats rules saved before frequencies existed as monthly', () => {
+    const d = sample();
+    d.recurring = [{ id: 'r', name: 'Internet', type: 'expense', amount: 350_000, acct: 'bca', cat: 'bills', day: 10, paused: false, nextDue: '2026-10-10' }];
+    expect(runMaintenance(d, '2026-10-14').recurring[0].nextDue).toBe('2026-11-10');
+  });
+});
+
+describe('transfer recurring rules', () => {
+  it('logs a daily auto-save as a transfer that is never spending or upcoming bills', () => {
+    const d = sample();
+    d.recurring = [{ id: 'r', name: 'Auto-save', type: 'transfer', amount: 20_000, acct: 'bca', to: 'may', cat: null, freq: 'daily', day: 1, paused: false, nextDue: '2026-10-13' }];
+    const n = runMaintenance(d, '2026-10-14');
+    expect(n.txns.map((t) => [t.type, t.date, t.acct, t.to, t.cat])).toEqual([
+      ['transfer', '2026-10-13', 'bca', 'may', undefined],
+      ['transfer', '2026-10-14', 'bca', 'may', undefined],
+    ]);
+    const x = derive(n, '2026-10-14');
+    expect(x.spentBy).toEqual({});
+    expect(x.upSum).toBe(0);
+    expect(balanceOf(n, 'may')).toBe(5_040_000);
+  });
+});

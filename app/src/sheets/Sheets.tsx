@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApp, type Screen } from '../ctx';
-import { firstDueAfter } from '../lib/dates';
+import { firstDue, nice, parse, type Freq } from '../lib/dates';
 import { dig, fmt, onlyDigits, ordinal, uid } from '../lib/format';
 import { acctOf, emptyData, INTEREST, type Rule } from '../lib/model';
 import { Seg } from '../components/ui';
@@ -148,21 +148,33 @@ function RuleSheet({ rule }: { rule: Rule | null }) {
     type: rule?.type || ('expense' as Rule['type']),
     digits: rule ? String(rule.amount) : '',
     acct: rule?.acct || (d.salA[0] || data.accounts[0])?.id || '',
-    cat: rule?.cat || (rule?.type === 'income' ? 'in_salary' : 'bills'),
-    day: rule?.day || 1,
+    to: rule?.to || data.settings.defSav || d.savA[0]?.id || '',
+    cat: rule?.cat || (rule?.type === 'expense' || !rule ? 'bills' : null),
+    freq: (rule?.freq || 'monthly') as Freq,
+    day: rule?.day ?? 1,
   }));
   const set = (p: Partial<typeof r>) => setR({ ...r, ...p });
-  const ok = !!r.name.trim() && !!Number(r.digits) && !!r.acct;
+  const isTr = r.type === 'transfer';
+  const ok = (isTr || !!r.name.trim()) && !!Number(r.digits) && !!r.acct && (!isTr || (!!r.to && r.to !== r.acct));
   const sel = { border: '1px solid var(--line)', background: 'var(--bg)', borderRadius: 12, padding: '11px 10px', minWidth: 0 } as const;
 
   const save = () => {
     if (!ok) return;
-    const base = { name: r.name.trim(), type: r.type, amount: Number(r.digits), acct: r.acct, cat: r.cat, day: r.day };
+    const base = {
+      name: r.name.trim() || 'Auto-save',
+      type: r.type,
+      amount: Number(r.digits),
+      acct: r.acct,
+      to: isTr ? r.to : undefined,
+      cat: r.type === 'expense' ? r.cat || 'other' : null,
+      freq: r.freq,
+      day: r.day,
+    };
     app.commit((x) => ({
       ...x,
       recurring: rule
-        ? x.recurring.map((y) => (y.id === rule.id ? { ...y, ...base, nextDue: y.day === r.day ? y.nextDue : firstDueAfter(today, r.day) } : y))
-        : x.recurring.concat([{ id: uid('r'), ...base, paused: false, nextDue: firstDueAfter(today, r.day) }]),
+        ? x.recurring.map((y) => (y.id === rule.id ? { ...y, ...base, nextDue: y.day === r.day && (y.freq || 'monthly') === r.freq ? y.nextDue : firstDue(today, r.freq, r.day) } : y))
+        : x.recurring.concat([{ id: uid('r'), ...base, paused: false, nextDue: firstDue(today, r.freq, r.day) }]),
     }));
     app.closeSheet();
   };
@@ -174,24 +186,54 @@ function RuleSheet({ rule }: { rule: Rule | null }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ fontSize: 20, fontWeight: 700 }}>{rule ? 'Edit rule' : 'New recurring rule'}</div>
-      <Seg value={r.type} onChange={(t) => set({ type: t, cat: t === 'income' ? 'in_salary' : 'bills' })} opts={[{ label: 'Expense', value: 'expense' }, { label: 'Income', value: 'income' }]} />
-      <input className="text-field" value={r.name} onChange={(e) => set({ name: e.target.value })} placeholder="Name, e.g. Internet bill" aria-label="Rule name" />
+      <Seg value={r.type} onChange={(t) => set({ type: t, cat: t === 'expense' ? r.cat || 'bills' : null })} opts={[{ label: 'Expense', value: 'expense' }, { label: 'Income', value: 'income' }, { label: 'Transfer', value: 'transfer' }]} />
+      <input className="text-field" value={r.name} onChange={(e) => set({ name: e.target.value })} placeholder={isTr ? 'Name (optional), e.g. Auto-save' : r.type === 'income' ? 'Name, e.g. Salary' : 'Name, e.g. Internet bill'} aria-label="Rule name" />
       <div className="money-field" style={{ background: 'var(--bg)' }}>
         <span>Rp</span>
         <input value={dig(r.digits)} onChange={(e) => set({ digits: onlyDigits(e.target.value) })} inputMode="numeric" placeholder="Amount" aria-label="Amount" style={{ padding: '12px 6px' }} />
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+      {isTr ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', alignItems: 'center', gap: 6 }}>
+          <select aria-label="From account" value={r.acct} onChange={(e) => set({ acct: e.target.value })} style={sel}>
+            {data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <Icon name="chev-r" size={18} style={{ color: 'var(--ink3)' }} />
+          <select aria-label="To account" value={r.to} onChange={(e) => set({ to: e.target.value })} style={sel}>
+            {data.accounts.map((a) => <option key={a.id} value={a.id} disabled={a.id === r.acct}>{a.name}</option>)}
+          </select>
+        </div>
+      ) : (
         <select aria-label="Account" value={r.acct} onChange={(e) => set({ acct: e.target.value })} style={sel}>
           {data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
+      )}
+      <div>
+        <div style={{ fontSize: 12, color: 'var(--ink3)', marginBottom: 6 }}>Repeats</div>
+        <Seg
+          font={14}
+          value={r.freq}
+          onChange={(f) => set({ freq: f, day: f === 'weekly' ? parse(today).getDay() : f === 'monthly' ? Math.min(28, parse(today).getDate()) : 1 })}
+          opts={[{ label: 'Every day', value: 'daily' }, { label: 'Every week', value: 'weekly' }, { label: 'Every month', value: 'monthly' }]}
+        />
+      </div>
+      {r.freq === 'weekly' && (
+        <select aria-label="Day of the week" value={String(r.day)} onChange={(e) => set({ day: Number(e.target.value) })} style={sel}>
+          {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((w, i) => <option key={w} value={i}>Every {w}</option>)}
+        </select>
+      )}
+      {r.freq === 'monthly' && (
         <select aria-label="Day of month" value={String(r.day)} onChange={(e) => set({ day: Number(e.target.value) })} style={sel}>
           {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>Every {ordinal(i + 1)}</option>)}
         </select>
+      )}
+      {r.type === 'expense' && (
+        <select aria-label="Category" value={r.cat || 'other'} onChange={(e) => set({ cat: e.target.value })} style={sel}>
+          {d.activeCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      )}
+      <div style={{ fontSize: 13, color: 'var(--ink3)', lineHeight: 1.45 }}>
+        Logged automatically {r.freq === 'daily' ? 'each day' : 'on the due date'}, first on {nice(rule && rule.day === r.day && (rule.freq || 'monthly') === r.freq ? rule.nextDue : firstDue(today, r.freq, r.day))}. {isTr ? "It's saved as a transfer, so it never counts as spending." : 'Each entry shows in Transactions with a repeat icon.'}
       </div>
-      <select aria-label="Category" value={r.cat} onChange={(e) => set({ cat: e.target.value })} style={sel}>
-        {(r.type === 'income' ? data.incomeCats : d.activeCats).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select>
-      <div style={{ fontSize: 13, color: 'var(--ink3)' }}>Logged automatically on the due date and shown in Auto-logged for review.</div>
       <div style={{ display: 'flex', gap: 8 }}>
         {rule && <button onClick={del} style={{ height: 52, padding: '0 18px', borderRadius: 14, border: '1px solid var(--line)', background: 'none', color: 'var(--expense)', fontWeight: 600, cursor: 'pointer' }}>Delete</button>}
         <button className="btn-ink" onClick={save} aria-disabled={!ok} style={{ flex: 1, height: 52, borderRadius: 14, opacity: ok ? 1 : 0.4 }}>Save rule</button>

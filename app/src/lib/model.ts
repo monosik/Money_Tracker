@@ -1,3 +1,5 @@
+import type { Freq } from './dates';
+
 export type Role = 'Salary' | 'Savings' | 'Investment';
 /** Investment accounts have the type Investment; the others are Bank, E-wallet or Cash. */
 export type AcctType = 'Bank' | 'E-wallet' | 'Cash' | 'Investment';
@@ -51,10 +53,18 @@ export interface Txn {
 export interface Rule {
   id: string;
   name: string;
-  type: 'expense' | 'income';
+  /** A transfer rule moves money (e.g. a daily auto-save); it never counts as spending. */
+  type: 'expense' | 'income' | 'transfer';
   amount: number;
+  /** For a transfer: the From account. */
   acct: string;
+  /** For a transfer: the To account. */
+  to?: string;
+  /** Expense rules only; income rules pick an income category from their name. */
   cat: string | null;
+  /** Missing on rules saved before daily and weekly existed: those are monthly. */
+  freq?: Freq;
+  /** Day of the month (monthly) or weekday, 0 = Sunday (weekly). Unused for daily. */
   day: number;
   paused: boolean;
   nextDue: string;

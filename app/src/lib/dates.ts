@@ -62,3 +62,20 @@ export function nextMonthDue(due: string, day: number) {
   const d = parse(due);
   return iso(dayInMonth(d.getFullYear(), d.getMonth() + 1, day));
 }
+
+/** How often a recurring rule repeats. For weekly rules `day` is the weekday (0 = Sunday); for monthly, the day of the month. */
+export type Freq = 'daily' | 'weekly' | 'monthly';
+
+/** First occurrence strictly after `today`. */
+export function firstDue(today: string, freq: Freq, day: number) {
+  if (freq === 'daily') return addDays(today, 1);
+  if (freq === 'weekly') return addDays(today, (day - parse(today).getDay() + 7) % 7 || 7);
+  return firstDueAfter(today, day);
+}
+
+/** The occurrence after `due`. */
+export function nextDue(due: string, freq: Freq, day: number) {
+  if (freq === 'daily') return addDays(due, 1);
+  if (freq === 'weekly') return addDays(due, 7);
+  return nextMonthDue(due, day);
+}

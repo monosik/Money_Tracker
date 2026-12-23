@@ -1,4 +1,4 @@
-import { addDays, cycleFor, dayDiff } from './dates';
+import { addDays, cycleFor, dayDiff, nextDue } from './dates';
 import { balanceOf, isInterest, type Category, type Data } from './model';
 
 export type Derived = ReturnType<typeof derive>;
@@ -13,8 +13,14 @@ export function derive(d: Data, today: string) {
   const savTotal = savA.reduce((s, a) => s + bal(a.id), 0);
   const invA = d.accounts.filter((a) => a.role === 'Investment');
   const invTotal = invA.reduce((s, a) => s + bal(a.id), 0);
-  const upcoming = d.recurring.filter((r) => !r.paused && r.type === 'expense' && r.nextDue <= cyc.e);
-  const upSum = upcoming.reduce((s, r) => s + r.amount, 0);
+  // Every remaining occurrence this cycle counts: a daily rule due 10 more times counts 10 times.
+  const upSum = d.recurring
+    .filter((r) => !r.paused && r.type === 'expense')
+    .reduce((s, r) => {
+      let n = 0;
+      for (let due = r.nextDue; due <= cyc.e && n < 400; due = nextDue(due, r.freq || 'monthly', r.day)) n++;
+      return s + n * r.amount;
+    }, 0);
   const avail = salBal - upSum;
   const daysLeft = dayDiff(today, cyc.e) + 1;
   const cycTx = d.txns.filter((t) => t.date >= cyc.s && t.date <= cyc.e);

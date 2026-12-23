@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useApp } from '../ctx';
 import { dig, fmt, onlyDigits } from '../lib/format';
-import { AcctBadge, Bar, CatGlyph, catLabel, Label } from '../components/ui';
-import { catBg, catFg, type Account } from '../lib/model';
+import { Bar, CatGlyph, catLabel, Label } from '../components/ui';
+import { catBg, catFg } from '../lib/model';
 import { Icon } from '../components/Icon';
-import { TxnBody } from '../components/txn';
 import { homeData } from './homeData';
 
 export function Home() {
@@ -18,16 +17,6 @@ export function Home() {
       {label}
       <Icon name="chev-r" size={16} />
     </button>
-  );
-  const accountCard = (s: { id: string; name: string; acct: Account; balStr: string; open: () => void }, children: React.ReactNode) => (
-    <div key={s.id} role="button" tabIndex={0} onClick={s.open} onKeyDown={(e) => e.key === 'Enter' && s.open()} style={{ flex: 'none', width: 200, border: '1px solid var(--line)', background: 'var(--bg)', borderRadius: 16, padding: 14, cursor: 'pointer' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-        <AcctBadge a={s.acct} size={28} radius={9} />
-        <span className="ellipsis" style={{ fontSize: 13, color: 'var(--ink2)', minWidth: 0 }}>{s.name}</span>
-      </div>
-      <div style={{ fontSize: 19, fontWeight: 700, margin: '10px 0' }}>{s.balStr}</div>
-      {children}
-    </div>
   );
 
   return (
@@ -45,34 +34,15 @@ export function Home() {
           <Label icon="briefcase" size={14}>Available this month</Label>
         </div>
         <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: '-.03em', margin: '6px 0 2px' }}>{h.hero.availStr}</div>
-        <div style={{ fontSize: 14, opacity: 0.9 }}>{h.hero.sub}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 16, paddingTop: 14, borderTop: '1px solid oklch(1 0 0 / 0.22)' }}>
-          <div><div style={{ fontSize: 20, fontWeight: 600 }}>{h.hero.daysLeft}</div><div style={{ fontSize: 12, opacity: 0.85 }}>days left in cycle</div></div>
-          <div><div style={{ fontSize: 20, fontWeight: 600 }}>{h.hero.dailyStr}</div><div style={{ fontSize: 12, opacity: 0.85 }}>suggested per day</div></div>
-        </div>
+        <div style={{ fontSize: 14, opacity: 0.92 }}>{h.hero.neg ? h.hero.sub : `${h.hero.daysLeft} days left · ${h.hero.dailyStr} per day`}</div>
       </div>
 
-      {h.showNothing && (
-        <div className="card" style={{ borderRadius: 20, padding: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontWeight: 600, marginBottom: 12 }}>
-            <span className="tile" style={{ width: 36, height: 36, borderRadius: 11, background: 'var(--warn-soft)', color: 'var(--warn-ink)' }}>
-              <Icon name="bell" />
-            </span>
-            Nothing logged today. Did you spend anything?
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-ink row-btn" onClick={quickAdd} style={{ flex: 1, height: 44, borderRadius: 12 }}>
-              <Icon name="plus" size={18} />
-              Quick add
-            </button>
-            <button className="btn-line" onClick={h.onNoSpend} style={{ flex: 1, height: 44, borderRadius: 12 }}>No spending today</button>
-          </div>
-        </div>
-      )}
-
-      {h.pending && (
-        <div style={{ background: 'var(--savings-soft)', border: '1px solid var(--line)', borderRadius: 20, padding: 16 }}>
-          <div style={{ marginBottom: 8 }}>
+      {h.pending ? (
+        <div style={{ position: 'relative', background: 'var(--savings-soft)', border: '1px solid var(--line)', borderRadius: 20, padding: 16 }}>
+          <button className="icon-btn" aria-label="Skip this sweep" onClick={() => { setEditing(false); h.pending!.skip(); }} style={{ position: 'absolute', top: 6, right: 6, width: 40, height: 40 }}>
+            <Icon name="x" size={18} />
+          </button>
+          <div style={{ marginBottom: 8, paddingRight: 36 }}>
             <Label icon="piggy" color="var(--savings)" size={13}>Month-end sweep · {h.pending.cycle}</Label>
           </div>
           <div style={{ fontWeight: 600, fontSize: 16, lineHeight: 1.35, marginBottom: 4 }}>Move {h.pending.amountStr} to {h.pending.toName}.</div>
@@ -87,125 +57,94 @@ export function Home() {
             </div>
           )}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn" onClick={() => { setEditing(false); h.pending!.done(); }} style={{ flex: 1.3, height: 44, borderRadius: 12, background: 'var(--savings)', color: 'var(--on-accent)' }}>Done</button>
-            <button className="btn-line" onClick={() => { setEditing(!editing); setDraft(String(app.data.pending!.amount)); }} style={{ flex: 1.3, height: 44, borderRadius: 12 }}>Edit amount</button>
-            <button className="btn-line" onClick={() => { setEditing(false); h.pending!.skip(); }} style={{ flex: 1, height: 44, borderRadius: 12 }}>Skip</button>
+            <button className="btn" onClick={() => { setEditing(false); h.pending!.done(); }} style={{ flex: 1, height: 44, borderRadius: 12, background: 'var(--savings)', color: 'var(--on-accent)' }}>Done</button>
+            <button className="btn-line" onClick={() => { setEditing(!editing); setDraft(String(app.data.pending!.amount)); }} style={{ flex: 1, height: 44, borderRadius: 12 }}>Edit amount</button>
           </div>
         </div>
-      )}
-
-      {h.recon && (
+      ) : h.showNothing ? (
+        <div className="card" style={{ borderRadius: 20, padding: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontWeight: 600, marginBottom: 12 }}>
+            <span className="tile" style={{ width: 36, height: 36, borderRadius: 11, background: 'var(--warn-soft)', color: 'var(--warn-ink)' }}>
+              <Icon name="bell" />
+            </span>
+            Nothing logged today. Did you spend anything?
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn-ink row-btn" onClick={quickAdd} style={{ flex: 1, height: 44, borderRadius: 12 }}>
+              <Icon name="plus" size={18} />
+              Quick add
+            </button>
+            <button className="btn-line" onClick={h.onNoSpend} style={{ flex: 1, height: 44, borderRadius: 12 }}>Spent nothing</button>
+          </div>
+        </div>
+      ) : h.recon ? (
         <div className="card" style={{ borderRadius: 20, padding: 16, display: 'flex', gap: 12, alignItems: 'center' }}>
           <span className="tile" style={{ width: 36, height: 36, borderRadius: 11, background: 'var(--warn-soft)', color: 'var(--warn-ink)' }}>
             <Icon name="alert" />
           </span>
           <div style={{ flex: 1, fontSize: 14, lineHeight: 1.4 }}>
-            <b>{h.recon.name}</b> {h.recon.invest ? `hasn't been updated in ${h.recon.days} days. Check its value in your investment app.` : `hasn't been checked in ${h.recon.days} days. Compare it with your bank app.`}
+            <b>{h.recon.name}</b> hasn't been checked in {h.recon.days} days. Compare it with your bank app.
           </div>
-          <button className="btn-soft" onClick={h.recon.open} style={{ borderRadius: 12, padding: '0 14px', height: 40, whiteSpace: 'nowrap' }}>{h.recon.invest ? 'Update' : 'Reconcile'}</button>
+          <button className="btn-soft" onClick={h.recon.open} style={{ borderRadius: 12, padding: '0 14px', height: 40, whiteSpace: 'nowrap' }}>Reconcile</button>
         </div>
-      )}
+      ) : null}
 
-      <div className="card" style={{ borderRadius: 24, padding: '18px 0 16px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '0 18px' }}>
-          <div>
-            <Label icon="piggy" color="var(--savings)">Total savings</Label>
-            <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.02em', marginTop: 4 }}>{fmt(app.d.savTotal)}</div>
-          </div>
-          {more('Accounts', () => app.go('accounts'))}
-        </div>
-        <div style={{ padding: '0 18px', marginTop: 4, fontSize: 14, color: h.savSpentColor }}>{h.savSpentLine}</div>
-        {h.savInterestLine && <div style={{ padding: '0 18px', marginTop: 2, fontSize: 14, color: 'var(--income)' }}>{h.savInterestLine}</div>}
-        {h.savingsCards.length > 0 ? (
-          <div className="hscroll" data-drag="1" style={{ gap: 10, padding: '14px 18px 2px' }}>
-            {h.savingsCards.map((s) => accountCard(s, <>
-                {s.target ? (
-                  <>
-                    <Bar pct={s.pct} color="var(--savings)" h={6} />
-                    <div style={{ fontSize: 12, color: 'var(--ink3)', marginTop: 6 }}>{s.pctStr} of {s.targetStr}</div>
-                  </>
-                ) : (
-                  <div style={{ fontSize: 12, color: 'var(--ink3)' }}>No target set · <span style={{ color: 'var(--savings)' }}>Set one</span></div>
-                )}
-                {s.spent > 0 && <div style={{ fontSize: 12, color: 'var(--expense)', marginTop: 6 }}>{s.spentStr} spent this cycle</div>}
-                {s.interest > 0 && <div style={{ fontSize: 12, color: 'var(--income)', marginTop: 6 }}>{s.interestStr} interest this year</div>}
-              </>))}
-          </div>
-        ) : (
-          <div style={{ padding: '12px 18px 0', fontSize: 14, color: 'var(--ink2)', lineHeight: 1.45 }}>No savings accounts yet. Add one in Accounts to see your savings here.</div>
+      <div className="card" style={{ borderRadius: 24, padding: '4px 18px' }}>
+        <button className="plain-row" onClick={() => app.go('accounts')} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '14px 0', textAlign: 'left' }}>
+          <span className="tile" style={{ width: 36, height: 36, borderRadius: 11, background: 'var(--savings-soft)', color: 'var(--savings)' }}>
+            <Icon name="piggy" />
+          </span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: 'block', fontWeight: 600 }}>Total savings</span>
+            <span style={{ display: 'block', fontSize: 13, color: h.savSpentColor }}>{h.savSpentLine}</span>
+          </span>
+          <span style={{ fontWeight: 700, fontSize: 17 }}>{fmt(app.d.savTotal)}</span>
+          <Icon name="chev-r" size={16} style={{ color: 'var(--ink3)' }} />
+        </button>
+        {h.hasInvest && (
+          <button className="plain-row" onClick={() => app.go('reports')} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '14px 0', textAlign: 'left', borderTop: '1px solid var(--line)' }}>
+            <span className="tile" style={{ width: 36, height: 36, borderRadius: 11, background: 'var(--invest-soft)', color: 'var(--invest)' }}>
+              <Icon name="invest" />
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontWeight: 600 }}>Investments</span>
+              <span style={{ display: 'block', fontSize: 13, color: h.invLine.color }}>{h.invLine.text}</span>
+            </span>
+            <span style={{ fontWeight: 700, fontSize: 17 }}>{fmt(app.d.invTotal)}</span>
+            <Icon name="chev-r" size={16} style={{ color: 'var(--ink3)' }} />
+          </button>
         )}
       </div>
 
-      {h.investCards.length > 0 && (
-        <div className="card" style={{ borderRadius: 24, padding: '18px 0 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '0 18px' }}>
-            <div>
-              <Label icon="invest" color="var(--invest)">Investments</Label>
-              <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-.02em', marginTop: 4 }}>{fmt(app.d.invTotal)}</div>
-            </div>
-            {more('Growth', () => app.go('reports'))}
-          </div>
-          <div style={{ padding: '0 18px', marginTop: 4, fontSize: 14, color: h.invLine.color }}>{h.invLine.text}</div>
-          <div className="hscroll" data-drag="1" style={{ gap: 10, padding: '14px 18px 2px' }}>
-            {h.investCards.map((s) => accountCard(s,
-              <div style={{ fontSize: 12, color: s.changeColor }}>{s.gain ? s.changeStr + ' this cycle' : 'No change this cycle'}</div>,
-            ))}
-          </div>
-        </div>
-      )}
-
+      {h.budgetTop.length > 0 && (
       <div className="card" style={{ borderRadius: 24, padding: 18 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div className="label" style={{ fontSize: 16, fontWeight: 700 }}>
-            <Icon name="target" style={{ color: 'var(--salary)' }} />
-            Budgets
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <div className="label" style={{ fontSize: 16, fontWeight: 700 }}>
+              <Icon name="target" style={{ color: 'var(--salary)' }} />
+              Budgets
+            </div>
+            {more('All budgets', () => app.go('budgets'))}
           </div>
-          {more('All budgets', () => app.go('budgets'))}
-        </div>
-        {h.budgetTop.length ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {h.budgetTop.map((b) => (
-              <div key={b.id}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 6 }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 500 }}>
-                    <span className="tile" style={{ width: 26, height: 26, borderRadius: 8, background: catBg(b.id), color: catFg(b.id) }}>
-                      <CatGlyph cat={b} size={15} />
+          {(
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {h.budgetTop.map((b) => (
+                <div key={b.id}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 6 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 500 }}>
+                      <span className="tile" style={{ width: 26, height: 26, borderRadius: 8, background: catBg(b.id), color: catFg(b.id) }}>
+                        <CatGlyph cat={b} size={15} />
+                      </span>
+                      {catLabel(b.name)}
                     </span>
-                    {catLabel(b.name)}
-                  </span>
-                  <span style={{ color: b.statusColor }}>{fmt(b.spent)} <span style={{ color: 'var(--ink3)' }}>/ {fmt(b.budget!)}</span></span>
+                    <span style={{ color: b.statusColor }}>{fmt(b.spent)} <span style={{ color: 'var(--ink3)' }}>/ {fmt(b.budget!)}</span></span>
+                  </div>
+                  <Bar pct={b.barPct} color={b.barColor} />
                 </div>
-                <Bar pct={b.barPct} color={b.barColor} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <>
-            <div style={{ fontSize: 14, color: 'var(--ink2)', lineHeight: 1.45 }}>No budgets yet. Set a monthly limit for a category to see how close you are.</div>
-            <button className="btn-soft" onClick={() => app.go('budgets')} style={{ marginTop: 12, borderRadius: 12, height: 40, padding: '0 14px' }}>Set a budget</button>
-          </>
-        )}
-      </div>
-
-      <div className="card" style={{ borderRadius: 24, padding: '18px 18px 8px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-          <div className="label" style={{ fontSize: 16, fontWeight: 700 }}>
-            <Icon name="list" style={{ color: 'var(--salary)' }} />
-            Recent
-          </div>
-          {more('See all', () => app.go('txns'))}
+              ))}
+            </div>
+          )}
         </div>
-        {h.recent.map((t) => (
-          <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 0', borderTop: '1px solid var(--line)' }}>
-            <TxnBody v={t} />
-          </div>
-        ))}
-        {!h.recent.length && (
-          <div style={{ padding: '18px 0 14px', borderTop: '1px solid var(--line)', fontSize: 14, color: 'var(--ink2)', lineHeight: 1.45 }}>
-            No transactions yet. Tap <b>+</b> to log your first expense — it takes three taps.
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

@@ -184,3 +184,5 @@ button:focus-visible, input:focus-visible, select:focus-visible, [role='button']
 /* Mouse drag-to-scroll on horizontal rows (touch already scrolls natively). */
 [data-drag] { cursor: grab; }
 [data-drag].dragging { cursor: grabbing; user-select: none; }
+.plain-row { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.icon-btn { border: 0; background: none; color: var(--ink2); cursor: pointer; display: flex; align-items: center; justify-content: center; border-radius: 12px; }
